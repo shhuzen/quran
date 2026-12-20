@@ -380,6 +380,21 @@ body.playing .toast { bottom: calc(var(--tabbar, 0px) + 150px); }
 @font-face { font-family: "KFGQPC Hafs"; src: url("fonts/UthmanicHafs1Ver18.woff2") format("woff2"); font-display: swap; }
 .arfont-sample { margin: 0 0 6px; width: 100%; font-family: var(--arfont), "Amiri Quran", serif; font-size: calc(24px * var(--arscale, 1)); line-height: 2; color: var(--text); text-align: right; }
 
+/* ---------- перевод слова (нажатие / выделение арабского слова) ---------- */
+:root[data-arfont="hafs"] .ayah .ar .fb { font-family: "Amiri Quran", serif; }
+.ayah .ar .w { border-radius: 6px; transition: background .12s, color .12s; }
+@media (hover: hover) { .ayah .ar .w:hover { background: var(--hover); } }
+.ayah .ar .w.on { background: color-mix(in srgb, var(--blue) 18%, transparent); color: var(--strong); }
+.ayah .tr mark { background: color-mix(in srgb, var(--blue) 20%, transparent); color: var(--strong); border-radius: 4px; padding: 0 2px; }
+.word-tip { position: fixed; z-index: 70; max-width: min(340px, calc(100vw - 16px)); padding: 8px 12px; border-radius: 12px;
+  background: var(--inv); color: var(--on-inv); box-shadow: 0 8px 28px rgba(0,0,0,.25); font-family: var(--sans); pointer-events: auto;
+  animation: tip-in .12s ease-out; }
+.word-tip .wt-ar { font-family: var(--arfont), "Amiri Quran", serif; font-size: 20px; line-height: 1.6; opacity: .75; }
+.word-tip .wt-ru { font-size: 16px; font-weight: 600; line-height: 1.4; }
+.word-tip .wt-note { font-size: 12px; opacity: .65; margin-top: 2px; }
+@keyframes tip-in { from { opacity: 0; transform: translateY(4px); } }
+@media (prefers-reduced-motion: reduce) { .word-tip { animation: none; } }
+
 /* ---------- плашка объявления / новой версии ---------- */
 .notice-bar { position: fixed; z-index: 65; left: 50%; transform: translateX(-50%); top: calc(10px + env(safe-area-inset-top));
   width: min(560px, calc(100vw - 20px)); display: flex; align-items: center; gap: 12px; padding: 10px 8px 10px 12px;

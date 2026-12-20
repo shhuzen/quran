@@ -110,8 +110,13 @@ function introBody(title, text) {
 // пробелом/знаком/концом; непарные кавычки пропускаются, чтобы цвет не растекался до конца абзаца.
 function quoteRanges(t) {
   const stack = [], pairs = [];
+  let brace = 0;
   for (let i = 0; i < t.length; i++) {
     const c = t[i];
+    // внутри {аята} кавычки - часть аята (речь в самом аяте), не прямая речь толкователя
+    if (c === "{") brace++;
+    else if (c === "}") brace = Math.max(0, brace - 1);
+    if (brace) continue;
     let kind = null;
     if (c === "«") kind = "open";
     else if (c === "»") kind = "close";
@@ -132,6 +137,34 @@ function quoteRanges(t) {
   for (const p of pairs) if (!out.length || p[0] > out[out.length - 1][1]) out.push(p);
   return out;
 }
-const QuranLogic = { norm, filterSurahs, audioUrl, reciterId, nextIntroStep, toggleBm, speedVal, snippetHtml, parseRef, plural, fmtTime, searchRows, introBody, quoteRanges };
+// Арабский текст аята -> куски: слова (w - номер слова) и знаки остановки/пробелы (w = -1).
+// Знаки остановки (ۚ ۖ ۗ ...) в тексте Танзиля стоят отдельно и словами не считаются.
+function arTokens(text) {
+  let k = 0;
+  return String(text || "").split(/(\s+)/).filter(Boolean)
+    .map(t => ({ t, w: /^\s+$/.test(t) || /^[\u06D6-\u06ED]+$/.test(t) ? -1 : k++ }));
+}
+// Слова idxs (номера) -> места в нашем переводе tr и текст подсказки.
+// w - перевод по словам: [начало, конец] в tr или строка, если слова в переводе нет.
+// Соседние места, между которыми только пробелы и знаки, сливаются: «Сердца наши» + «покрыты» = «Сердца наши покрыты».
+function wbwPick(tr, w, idxs) {
+  const ranges = [], extra = [];
+  for (const i of [...new Set(idxs)].sort((a, b) => a - b)) {
+    const x = w && w[i];
+    if (Array.isArray(x) && x[1] <= tr.length) ranges.push([x[0], x[1]]);
+    else if (typeof x === "string" && x) extra.push(x);
+  }
+  ranges.sort((a, b) => a[0] - b[0]);
+  const merged = [];
+  for (const r of ranges) {
+    const last = merged[merged.length - 1];
+    if (last && r[0] <= last[1]) last[1] = Math.max(last[1], r[1]);
+    else if (last && /^[\s,.;:!?«»"'()–—-]*$/.test(tr.slice(last[1], r[0]))) last[1] = r[1];
+    else merged.push(r);
+  }
+  const text = [...merged.map(([a, b]) => tr.slice(a, b)), ...extra].join(" … ");
+  return { ranges: merged, text, literal: !merged.length && extra.length > 0 };
+}
+const QuranLogic = { norm, filterSurahs, audioUrl, reciterId, nextIntroStep, toggleBm, speedVal, snippetHtml, parseRef, plural, fmtTime, searchRows, introBody, quoteRanges, arTokens, wbwPick };
 if (typeof window !== "undefined") window.QuranLogic = QuranLogic;
 if (typeof module !== "undefined") module.exports = QuranLogic;

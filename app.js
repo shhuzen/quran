@@ -269,6 +269,7 @@ function applyTheme() {
   const arf = loadArFont(ls.get("arFont", "quran"));
   root.style.setProperty("--arfont", `"${arf.family}"`);
   root.style.setProperty("--arscale", String(arf.scale || 1));
+  root.dataset.arfont = arf.id;
   document.body.classList.toggle("show-tf", ls.get("showTafsir", true));
   document.body.classList.toggle("show-tr", ls.get("showTr", false));
   $('meta[name="theme-color"]').setAttribute("content", dark ? "#000000" : "#ffffff");
@@ -484,6 +485,78 @@ function markTf(t) {
   }
   return html + markTfPart(t.slice(at));
 }
+// Арабские слова в <span class="w"> - нажатие или выделение показывает их место в нашем переводе (a.w)
+function arHtml(a) {
+  const toks = L.arTokens(a.arabic);
+  const n = toks.reduce((m, x) => Math.max(m, x.w + 1), 0);
+  if (!a.w || a.w.length !== n) return esc(arFix(a.arabic));
+  return toks.map(x => x.w < 0 ? esc(x.t)
+    : `<span class="w${/\u06E3/.test(x.t) ? " fb" : ""}" data-w="${x.w}">${esc(arFix(x.t))}</span>`).join("");
+}
+// Шрифт KFGQPC (Мусхаф Медины) рисует часть знаков текста Танзиля пунктирным кружком. В самом шрифте
+// те же знаки под другими кодами: немая буква U+06DF -> U+06E0 (кружок над алифом), ишмам в 12:11 U+06EB -> U+06EC.
+// Малый «син» снизу U+06E3 (52:37) шрифт не рисует вовсе - такое слово (.fb) показывается шрифтом Amiri Quran.
+// Другим шрифтам замена не нужна. Сломанный знак виден по ширине на canvas: «м»+знак+«м» шире «мм».
+const arFix = t => ls.get("arFont", "quran") === "hafs" ? String(t || "").replace(/\u06DF/g, "\u06E0").replace(/\u06EB/g, "\u06EC") : t;
+let wordTip = null;
+function hideWord() {
+  if (!wordTip) return;
+  wordTip.remove(); wordTip = null;
+  $$(".ayah .tr.hl").forEach(p => { p.classList.remove("hl"); p.textContent = p.dataset.plain; });
+  $$(".ar .w.on").forEach(x => x.classList.remove("on"));
+}
+function showWord(art, idxs) {
+  const s = state.surah, a = s && s.ayahs.find(x => x.number === +art.dataset.a);
+  if (!a || !a.w || !idxs.length) return;
+  hideWord();
+  const pick = L.wbwPick(a.translation || "", a.w, idxs);
+  if (!pick.text) return;
+  const ws = idxs.map(i => art.querySelector(`.ar .w[data-w="${i}"]`)).filter(Boolean);
+  ws.forEach(x => x.classList.add("on"));
+  const p = art.querySelector(".tr");
+  if (p && pick.ranges.length) {
+    const t = a.translation;
+    p.dataset.plain = t;
+    let html = "", at = 0;
+    for (const [x, y] of pick.ranges) { html += esc(t.slice(at, x)) + `<mark>${esc(t.slice(x, y))}</mark>`; at = y; }
+    p.innerHTML = html + esc(t.slice(at));
+    p.classList.add("hl");
+  }
+  wordTip = document.createElement("div");
+  wordTip.className = "word-tip";
+  wordTip.setAttribute("role", "tooltip");
+  wordTip.innerHTML = `<div class="wt-ar" lang="ar" dir="rtl">${esc(ws.map(x => x.textContent).join(" "))}</div>
+    <div class="wt-ru">${esc(pick.text)}</div>`;
+  document.body.appendChild(wordTip);
+  const rs = ws.map(x => x.getBoundingClientRect());
+  const top = Math.min(...rs.map(r => r.top)), bottom = Math.max(...rs.map(r => r.bottom));
+  const cx = (Math.min(...rs.map(r => r.left)) + Math.max(...rs.map(r => r.right))) / 2;
+  const tw = wordTip.offsetWidth, th = wordTip.offsetHeight;
+  wordTip.style.left = Math.max(8, Math.min(innerWidth - tw - 8, cx - tw / 2)) + "px";
+  wordTip.style.top = (top - th - 8 > 60 ? top - th - 8 : bottom + 8) + "px";
+  haptic("select");
+}
+// Выделение 1-6 слов в одном аяте - их перевод
+let selTimer = 0;
+document.addEventListener("selectionchange", () => {
+  clearTimeout(selTimer);
+  selTimer = setTimeout(() => {
+    const sel = window.getSelection();
+    if (!sel || sel.isCollapsed || !sel.rangeCount) return;
+    const r = sel.getRangeAt(0);
+    const start = r.startContainer.parentElement, end = r.endContainer.parentElement;
+    const ar = start && start.closest(".ayah .ar");
+    if (!ar || !end || end.closest(".ayah .ar") !== ar) return;
+    const idxs = [...ar.querySelectorAll(".w")].filter(x => r.intersectsNode(x)).map(x => +x.dataset.w);
+    if (idxs.length >= 1 && idxs.length <= 6) showWord(ar.closest(".ayah"), idxs);
+  }, 350);
+});
+document.addEventListener("keydown", e => { if (e.key === "Escape") hideWord(); });
+document.addEventListener("click", e => {
+  if (wordTip && !e.target.closest(".word-tip") && !String(window.getSelection() || "").trim()) hideWord();
+});
+window.addEventListener("resize", hideWord);
+window.addEventListener("scroll", hideWord, { passive: true });
 function tafsirHtml(t) {
   const paras = t.split(/\n+|(?=Слово (?:Его|Всевышнего|Аллаха)[^:]{0,25}:)/).map(x => x.trim()).filter(Boolean);
   const long = t.length > 700;
@@ -509,7 +582,7 @@ function ayahHtml(n, a, bm) {
         <button class="more" data-more="${a.number}" title="Действия с аятом" aria-label="Действия с аятом ${key}">${svg("ellipsis")}</button>
       </div>
     </div>
-    <div class="ar" lang="ar" dir="rtl">${esc(a.arabic)}<span class="ae">${arDigits(a.number)}</span></div>
+    <div class="ar" lang="ar" dir="rtl">${arHtml(a)}<span class="ae">${arDigits(a.number)}</span></div>
     ${a.tr ? `<p class="tr-op">${esc(a.tr)}</p>` : ""}
     <p class="tr">${a.translation ? esc(a.translation) : `<span class="muted">Перевода этого аята нет в источнике.</span>`}</p>
     ${a.tafsir ? tafsirHtml(a.tafsir) : ""}
@@ -528,7 +601,7 @@ function renderSurah(s) {
   const meta = [ayahsWord(s.numberOfAyahs), range(s.ayahs.map(a => a.juz), "джуз"), range(s.ayahs.map(a => a.page), "стр.")].filter(Boolean).join(" · ");
   $("#surahHead").innerHTML = `<div class="sh-ar" lang="ar" dir="rtl">${esc(s.name)}</div>
     <h1>${esc(s.translation)}</h1><div class="sh-meta">Сура ${n} · ${meta}</div>
-    ${s.bismillah ? `<p class="bism" lang="ar" dir="rtl">${esc(s.bismillah)}</p>` : ""}`;
+    ${s.bismillah ? `<p class="bism" lang="ar" dir="rtl">${esc(arFix(s.bismillah))}</p>` : ""}`;
   $("#ayahs").innerHTML = s.ayahs.map(a => ayahHtml(n, a, bm)).join("");
   $("#ayahGrid").innerHTML = s.ayahs.map(a => `<button data-ay="${a.number}" aria-label="Аят ${a.number}">${a.number}</button>`).join("");
   const prev = n > 1 ? `<button class="prev" data-open="${n - 1}:1"><small>Предыдущая сура</small><b>${n - 1}. ${esc(surahName(n - 1))}</b></button>` : "";
@@ -1044,9 +1117,15 @@ function bindEvents() {
     const s = state.surah; if (!s) return;
     const btn = e.target.closest("button");
     if (!btn) {
-      // тап по арабскому тексту открывает меню аята (если не выделяли текст)
+      // тап по арабскому слову - его перевод; мимо слов - меню аята (если не выделяли текст)
       const ar = e.target.closest(".ar");
-      if (ar && !String(window.getSelection() || "").trim()) ayahActions(+ar.closest(".ayah").dataset.a);
+      if (!ar || String(window.getSelection() || "").trim()) return;
+      const w = e.target.closest(".w");
+      if (w) {
+        if (w.classList.contains("on") && wordTip) hideWord();
+        else showWord(ar.closest(".ayah"), [+w.dataset.w]);
+        e.stopPropagation();
+      } else ayahActions(+ar.closest(".ayah").dataset.a);
       return;
     }
     if (btn.classList.contains("play")) {
@@ -1092,6 +1171,7 @@ function bindEvents() {
   window.addEventListener("scroll", onReaderScroll, { passive: true });
   window.addEventListener("scroll", onChromeScroll, { passive: true });
   $("#readerPane").addEventListener("scroll", onReaderScroll, { passive: true });
+$("#readerPane").addEventListener("scroll", hideWord, { passive: true });
 
   // свайп влево/вправо по тексту - следующая/предыдущая сура (полоса номеров аятов прокручивается сама)
   let tx = 0, ty = 0, tt = 0;
@@ -1112,7 +1192,16 @@ function bindEvents() {
   $("#settingsBtn").onclick = () => openModal("settings");
   $("#closeSettings").onclick = () => closeModal("settings");
   $("#searchBtn").onclick = focusSearch;
-  $("#arFont").addEventListener("ionChange", e => { ls.set("arFont", e.detail.value); applyTheme(); });
+  $("#arFont").addEventListener("ionChange", e => {
+    const wasHafs = ls.get("arFont", "quran") === "hafs";
+    ls.set("arFont", e.detail.value); applyTheme();
+    // знаки для KFGQPC меняются в самом тексте (arFix) - перерисовать суру на том же аяте
+    if (state.surah && wasHafs !== (e.detail.value === "hafs")) {
+      const keep = curAyah;
+      renderSurah(state.surah);
+      if (keep) { scrollToAyah(keep); setCurAyah(keep); }
+    }
+  });
   $("#arSize").addEventListener("ionInput", e => setArSize(e.detail.value));
   $("#trSize").addEventListener("ionInput", e => { ls.set("trSize", String(e.detail.value)); applyTheme(); });
   $("#showTafsir").addEventListener("ionChange", e => { ls.set("showTafsir", e.detail.checked); applyTheme(); });
