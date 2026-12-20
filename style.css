@@ -234,6 +234,9 @@ html.dark #seg ion-segment-button { --indicator-color: #262626; }
 .bism { font-family: var(--arfont), "Amiri Quran", "Amiri", serif; font-size: calc(28px * var(--ar) * var(--arscale, 1)); line-height: 2.1; margin: 18px 0 0; color: var(--text); }
 
 .ayah { padding: 20px 2px 22px; border-bottom: 1px solid var(--line); scroll-margin-top: 70px; position: relative; transition: background .25s; }
+/* длинные суры: аяты вне экрана не раскладываются и не рисуются (иначе на телефоне подвисает каждый переход) */
+/* только где есть якорь прокрутки (overflow-anchor): без него (iOS до 27) при прокрутке вверх текст прыгал бы */
+:root.cv .ayah { content-visibility: auto; contain-intrinsic-size: auto 600px; }
 .ayah.playing { background: var(--hl); box-shadow: inset 0 0 0 1px var(--ring); border-radius: 14px; padding-left: 14px; padding-right: 14px; }
 .ayah-head { display: flex; align-items: center; gap: 8px; }
 .ayah-ref { font: 500 13px/1 var(--mono); color: var(--strong); padding: 6px 9px; border-radius: 6px; background: var(--hl); border: 1px solid var(--line); }
@@ -416,6 +419,20 @@ ion-alert .danger { color: var(--c-rose) !important; }
 .imgsheet-note { margin: 0; font-size: 13px; }
 .imgsheet-note:empty { display: none; }
 .imgsheet-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+
+/* ---------- выбор чтеца ---------- */
+.recsheet { z-index: 30000; }
+.recsheet .imgsheet-box { height: min(640px, calc(100dvh - 24px)); }
+.rec-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: 0 -6px; padding: 0 6px 4px; }
+.rec-h { margin: 12px 4px 4px; font: 600 12.5px/1.3 var(--sans); color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.rec-h:first-child { margin-top: 2px; }
+.rec-note { margin: 0 4px 6px; font-size: 13px; }
+.rec-row { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 8px 10px; border-radius: 10px; text-align: left; font-size: 15px; color: var(--text); }
+.rec-row:hover { background: var(--hover); }
+.rec-row span:first-child { flex: 1; min-width: 0; }
+.rec-row.on { background: var(--hl); color: var(--strong); font-weight: 600; }
+.rec-row svg.lucide { width: 18px; height: 18px; flex: none; }
+.rec-badge { flex: none; font: 600 11.5px/1 var(--sans); padding: 4px 7px; border-radius: 999px; color: var(--blue); border: 1px solid color-mix(in srgb, var(--blue) 40%, transparent); }
 
 /* ---------- перевод слова (нажатие / выделение арабского слова) ---------- */
 :root[data-arfont="hafs"] .ayah .ar .fb { font-family: "Amiri Quran", serif; }

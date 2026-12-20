@@ -43,7 +43,7 @@
 <script type="module" src="vendor/ionic/dist/ionic.esm.js"></script>
 <script nomodule src="vendor/ionic/dist/ionic.js"></script>
 <link rel="stylesheet" href="vendor/ionic/css/core.css">
-<link rel="stylesheet" href="style.css?v=36">
+<link rel="stylesheet" href="style.css?v=37">
 </head>
 <body>
 <a class="skip" href="#readerPane">К тексту</a>
@@ -200,8 +200,14 @@
     <ion-list inset="true">
       <ion-item><ion-toggle id="showTafsir" checked="true">Показывать тафсир</ion-toggle></ion-item>
       <ion-item><ion-toggle id="showTr">Транслитерация</ion-toggle></ion-item>
+    </ion-list>
+    <ion-list inset="true">
+      <ion-item button="true" detail="true" id="reciterItem">
+        <ion-icon slot="start" name="mic-outline"></ion-icon>
+        <ion-label>Чтец<p id="reciterName"></p></ion-label>
+      </ion-item>
       <ion-item><ion-toggle id="autoScroll" checked="true">Следовать за чтецом</ion-toggle></ion-item>
-      <ion-item><ion-toggle id="hlWord" checked="true">Подсвечивать слово чтеца</ion-toggle></ion-item>
+      <ion-item><ion-toggle id="hlWord" checked="true"><ion-label>Подсвечивать слово чтеца<p>У чтецов с пометкой «слова»</p></ion-label></ion-toggle></ion-item>
     </ion-list>
     <ion-list inset="true" id="pushItem" hidden>
       <ion-item>
@@ -210,9 +216,6 @@
       </ion-item>
     </ion-list>
     <ion-list inset="true">
-      <ion-item>
-        <ion-select id="reciterSel2" label="Чтец" interface="action-sheet" cancel-text="Отмена"></ion-select>
-      </ion-item>
       <ion-item button="true" detail="true" id="openIntro">
         <ion-icon slot="start" name="book-outline"></ion-icon>
         <ion-label>Введение к тафсиру</ion-label>
@@ -293,7 +296,7 @@
 
 <script src="lucide.min.js?v=3"></script>
 <script>window.QURAN_STATIC = true;</script>
-<script src="logic.js?v=36"></script>
-<script src="app.js?v=36"></script>
+<script src="logic.js?v=37"></script>
+<script src="app.js?v=37"></script>
 </body>
 </html>

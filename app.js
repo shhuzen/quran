@@ -7,6 +7,7 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ESC[c]);
 const arDigits = n => String(n).replace(/\d/g, d => "٠١٢٣٤٥٦٧٨٩"[d]);
 const ayahsWord = n => `${n} ${L.plural(n, "аят", "аята", "аятов")}`;
 const desktop = () => window.matchMedia("(min-width: 1024px)").matches;
+if (window.CSS && CSS.supports("overflow-anchor", "auto") && CSS.supports("content-visibility", "auto")) document.documentElement.classList.add("cv");
 
 // Иконки: статические <i data-lucide> - через createIcons, динамические - готовой SVG-строкой
 function icons() { if (window.lucide) lucide.createIcons({ attrs: { "aria-hidden": "true" } }); }
@@ -773,6 +774,7 @@ async function openSurah(n, ayah, opts = {}) {
   const tok = ++openToken;
   $("#toTop").hidden = true;
   const wasReading = document.body.classList.contains("reading");
+  if (!wasReading && !desktop()) listY[listKey()] = window.scrollY;
   document.body.classList.add("reading");
   $("#welcome").hidden = true;
   $("#view-surah").hidden = false;
@@ -803,7 +805,10 @@ async function openSurah(n, ayah, opts = {}) {
   markCurrentRow();
   renderContinue();
   const a = Math.min(Math.max(ayah, 1), s.numberOfAyahs);
-  if (ayah > 1) scrollToAyah(a, same); else if (same && ayah === 1) scrollReaderTop();
+  // возврат во вкладку «Чтение» к тому же месту: ставим прокрутку сразу, без долгой плавной прокрутки от начала
+  if (same && !wasReading && !desktop() && readerY !== null && a === curAyah) window.scrollTo(0, readerY);
+  else if (ayah > 1) scrollToAyah(a, same && wasReading); else if (same && ayah === 1) scrollReaderTop();
+  readerY = null;
   ls.set("last", { s: n, a });
   pushRecent(n, a);
   setHash(n, a);
@@ -823,8 +828,10 @@ function closeReader() {
     document.title = "Священный Куран";
     history.replaceState(null, "", location.pathname + location.search);
   } else {
+    readerY = window.scrollY;
     $("#view-surah").hidden = true; $("#toTop").hidden = true;
     history.replaceState(null, "", location.pathname + location.search);
+    window.scrollTo(0, listY[listKey()] || 0);
   }
   renderContinue();
   tgSync();
@@ -851,11 +858,11 @@ function onReaderScroll() {
   scrollRaf = requestAnimationFrame(() => {
     scrollRaf = 0;
     const bar = $(".readbar").getBoundingClientRect().bottom;
+    // первый аят, чей низ ниже панели: двоичный поиск вместо обхода всех аятов на каждом кадре
     const items = $("#ayahs").children;
-    let found = 0;
-    for (const el of items) {
-      if (el.getBoundingClientRect().bottom > bar + 24) { found = +el.dataset.a; break; }
-    }
+    let lo = 0, hi = items.length;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (items[m].getBoundingClientRect().bottom > bar + 24) hi = m; else lo = m + 1; }
+    const found = lo < items.length ? +items[lo].dataset.a || 0 : 0;
     $("#toTop").hidden = !(found > 3);
     if (!found || found === curAyah) return;
     setCurAyah(found);
@@ -878,6 +885,57 @@ function setChromeHidden(v) { document.body.classList.toggle("chrome-hidden", v)
 
 // ---------- плеер ----------
 function reciter() { return $("#reciterSel").value || "Alafasy_128kbps"; }
+// Чтецы: сначала те, у кого Quran.com знает время слов (подсветка слова), потом остальные
+let reciters = [];
+const recHl = id => id in L.QC_RECITATIONS;
+const recGroups = () => [reciters.filter(r => recHl(r.id)), reciters.filter(r => !recHl(r.id))];
+function syncReciterName() {
+  const r = reciters.find(x => x.id === reciter());
+  $("#reciterName").textContent = r ? r.name + (recHl(r.id) ? " · подсветка слов" : "") : "";
+}
+function setReciter(id) {
+  if (!reciters.some(r => r.id === id)) return;
+  $("#reciterSel").value = id;
+  ls.set("reciter", id);
+  syncReciterName();
+  audioMirror = false;
+  if (pi >= 0) { const paused = player.paused; playAt(pi); if (paused) player.pause(); }
+}
+let recSheet = null;
+function closeRecSheet() {
+  if (!recSheet) return;
+  recSheet.remove(); recSheet = null;
+  document.removeEventListener("keydown", recSheetKey);
+}
+function recSheetKey(e) { if (e.key === "Escape") closeRecSheet(); }
+function pickReciter() {
+  if (!reciters.length) { toast("Список чтецов ещё не загрузился"); return; }
+  closeRecSheet();
+  const cur = reciter(), [hl, rest] = recGroups();
+  const row = r => `<button class="rec-row${r.id === cur ? " on" : ""}" data-rid="${esc(r.id)}" aria-pressed="${r.id === cur}">
+    <span>${esc(r.name)}</span>${recHl(r.id) ? `<span class="rec-badge">слова</span>` : ""}${r.id === cur ? svg("check") : ""}</button>`;
+  recSheet = document.createElement("div");
+  recSheet.className = "imgsheet recsheet";
+  recSheet.setAttribute("role", "dialog"); recSheet.setAttribute("aria-modal", "true"); recSheet.setAttribute("aria-label", "Выбор чтеца");
+  recSheet.innerHTML = `<div class="imgsheet-box">
+    <div class="imgsheet-head"><b>Чтец</b><button class="ibtn" data-x title="Закрыть" aria-label="Закрыть">${svg("x")}</button></div>
+    <div class="rec-list">
+      <p class="rec-h">Подсвечивают слова · ${hl.length}</p>
+      <p class="rec-note muted">Во время чтения выделяется слово, которое сейчас читает чтец.</p>
+      ${hl.map(row).join("")}
+      <p class="rec-h">Без подсветки слов · ${rest.length}</p>
+      ${rest.map(row).join("")}
+    </div>
+  </div>`;
+  document.body.appendChild(recSheet);
+  document.addEventListener("keydown", recSheetKey);
+  recSheet.querySelector(".rec-row.on")?.scrollIntoView({ block: "center" });
+  recSheet.addEventListener("click", e => {
+    if (e.target === recSheet || e.target.closest("[data-x]")) { closeRecSheet(); return; }
+    const b = e.target.closest("[data-rid]");
+    if (b) { setReciter(b.dataset.rid); closeRecSheet(); haptic("select"); }
+  });
+}
 // iPhone: без этого звук молчит, когда на телефоне включён беззвучный режим (Safari 17+)
 function audioSessionPlayback() {
   try { if (navigator.audioSession && navigator.audioSession.type !== "playback") navigator.audioSession.type = "playback"; } catch { /* старый Safari: API нет */ }
@@ -1270,6 +1328,10 @@ function renderIntro() {
 // ---------- вкладки ----------
 // Вкладки: Чтение | Оглавление (Суры/Джузы/Страницы) | Поиск | Закладки | Настройки (шторка)
 let curTab = "surahs", curSeg = "surahs";
+// Телефон: у каждого списка и у чтения своя прокрутка окна - запоминаем, чтобы при переходах не прыгать в начало
+const listY = {};
+let readerY = null;
+const listKey = () => curTab === "surahs" ? "surahs:" + curSeg : curTab;
 function showList() {
   for (const v of ["surahs", "juz", "pages", "search", "saved"]) {
     $("#view-" + v).hidden = curTab === "surahs" ? v !== curSeg : v !== curTab;
@@ -1291,10 +1353,12 @@ function switchTab(t) {
     return;
   }
   haptic("select");
-  const again = t === curTab && !document.body.classList.contains("reading");
+  const reading = document.body.classList.contains("reading");
+  const again = t === curTab && !reading;
+  if (!desktop()) { if (reading) readerY = window.scrollY; else listY[listKey()] = window.scrollY; }
   curTab = t;
   $("#tabs").selectedTab = t;
-  if (!desktop() && document.body.classList.contains("reading")) {
+  if (!desktop() && reading) {
     document.body.classList.remove("reading");
     $("#view-surah").hidden = true; $("#toTop").hidden = true;
     if (pushedReading) history.replaceState(null, "", location.pathname + location.search);
@@ -1306,7 +1370,8 @@ function switchTab(t) {
   if (t === "search") renderSearchHints();
   tgSync();
   // повторное нажатие на вкладку, как в iOS: наверх списка
-  if (again || !desktop()) { $("#listPane").scrollTop = 0; if (!desktop()) window.scrollTo(0, 0); }
+  if (again) { $("#listPane").scrollTop = 0; listY[listKey()] = 0; }
+  if (!desktop()) window.scrollTo(0, listY[listKey()] || 0);
 }
 function focusSearch() {
   switchTab("search");
@@ -1334,12 +1399,16 @@ async function init() {
   renderList();
 
   j("/api/reciters").then(rec => {
-    $("#reciterSel").innerHTML = rec.map(r => `<option value="${esc(r.id)}">${esc(r.name)}</option>`).join("");
-    $("#reciterSel2").innerHTML = rec.map(r => `<ion-select-option value="${esc(r.id)}">${esc(r.name)}</ion-select-option>`).join("");
+    reciters = rec;
+    const opt = r => `<option value="${esc(r.id)}">${esc(r.name)}</option>`;
+    const [hl, rest] = recGroups();
+    $("#reciterSel").innerHTML = `<optgroup label="Подсвечивают слова">${hl.map(opt).join("")}</optgroup>`
+      + `<optgroup label="Без подсветки слов">${rest.map(opt).join("")}</optgroup>`;
     let saved = L.reciterId(ls.get("reciter", ""));
     if (!rec.some(r => r.id === saved)) saved = (rec[0] || {}).id;
-    $("#reciterSel").value = $("#reciterSel2").value = saved || "";
+    $("#reciterSel").value = saved || "";
     if (saved) ls.set("reciter", saved);
+    syncReciterName();
   }).catch(() => toast("Список чтецов не загрузился, используется Мишари аль-Афаси."));
   j("/api/juz").then(d => {
     state.juz = d; renderJuz();
@@ -1390,14 +1459,8 @@ async function init() {
 }
 
 function bindEvents() {
-  const reciterChange = e => {
-    $("#reciterSel").value = $("#reciterSel2").value = e.target.value;
-    ls.set("reciter", e.target.value);
-    audioMirror = false;
-    if (pi >= 0) { const paused = player.paused; playAt(pi); if (paused) player.pause(); }
-  };
-  $("#reciterSel").onchange = reciterChange;
-  $("#reciterSel2").addEventListener("ionChange", reciterChange);
+  $("#reciterSel").onchange = e => setReciter(e.target.value);
+  $("#reciterItem").addEventListener("click", pickReciter);
 
   const search = $("#search");
   search.addEventListener("ionInput", () => setQuery(search.value || ""));
