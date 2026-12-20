@@ -384,6 +384,7 @@ body.playing .toast { bottom: calc(var(--tabbar, 0px) + 150px); }
 :root[data-arfont="hafs"] .ayah .ar .fb { font-family: "Amiri Quran", serif; }
 .ayah .ar .w { border-radius: 6px; transition: background .12s, color .12s; }
 @media (hover: hover) { .ayah .ar .w:hover { background: var(--hover); } }
+.ayah .ar .w.rd { color: var(--blue); }
 .ayah .ar .w.on { background: color-mix(in srgb, var(--blue) 18%, transparent); color: var(--strong); }
 .ayah .tr mark { background: color-mix(in srgb, var(--blue) 20%, transparent); color: var(--strong); border-radius: 4px; padding: 0 2px; }
 .word-tip { position: fixed; z-index: 70; max-width: min(340px, calc(100vw - 16px)); padding: 8px 12px; border-radius: 12px;

@@ -165,6 +165,32 @@ function wbwPick(tr, w, idxs) {
   const text = [...merged.map(([a, b]) => tr.slice(a, b)), ...extra].join(" … ");
   return { ranges: merged, text, literal: !merged.length && extra.length > 0 };
 }
-const QuranLogic = { norm, filterSurahs, audioUrl, reciterId, nextIntroStep, toggleBm, speedVal, snippetHtml, parseRef, plural, fmtTime, searchRows, introBody, quoteRanges, arTokens, wbwPick };
+// Чтецы, у которых Quran.com знает время каждого слова (api.quran.com/api/v4/recitations/<id>/by_chapter/<сура>
+// ?fields=segments). Их пофайловое аудио - те же записи EveryAyah: длительность совпадает (проверено 20.12.2026
+// на 2:5, 2:255, 2:282; у Husary_128kbps у Quran.com файл 64kbps той же записи).
+const QC_RECITATIONS = {
+  Abdul_Basit_Mujawwad_128kbps: 1, Abdul_Basit_Murattal_64kbps: 2, "Abdurrahmaan_As-Sudais_64kbps": 3,
+  "Abu_Bakr_Ash-Shaatree_128kbps": 4, Hani_Rifai_64kbps: 5, Husary_128kbps: 6, Alafasy_128kbps: 7,
+  Minshawy_Mujawwad_64kbps: 8, Minshawy_Murattal_128kbps: 9, "Saood_ash-Shuraym_128kbps": 10,
+  Mohammad_al_Tablaway_128kbps: 11, Husary_Muallim_128kbps: 12,
+};
+// Ответ Quran.com -> { номер аята: [[номер слова с 0, начало мс, конец мс], ...] }; битые записи вида [1] пропускаются
+function parseSegments(json) {
+  const out = {};
+  for (const f of (json && json.audio_files) || []) {
+    const a = +String(f.verse_key || "").split(":")[1];
+    if (!a) continue;
+    out[a] = (f.segments || []).filter(x => Array.isArray(x) && x.length >= 4 && x[3] > x[2])
+      .map(x => [x[1] - 1, x[2], x[3]]).sort((p, q) => p[1] - q[1]);
+  }
+  return out;
+}
+// Какое слово звучит в момент ms: последнее начавшееся; в паузе между словами - предыдущее, до первого - нет (-1)
+function segWord(segs, ms) {
+  let w = -1;
+  for (const [i, s] of segs || []) { if (s <= ms) w = i; else break; }
+  return w;
+}
+const QuranLogic = { norm, filterSurahs, audioUrl, reciterId, nextIntroStep, toggleBm, speedVal, snippetHtml, parseRef, plural, fmtTime, searchRows, introBody, quoteRanges, arTokens, wbwPick, QC_RECITATIONS, parseSegments, segWord };
 if (typeof window !== "undefined") window.QuranLogic = QuranLogic;
 if (typeof module !== "undefined") module.exports = QuranLogic;

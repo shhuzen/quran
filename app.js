@@ -754,12 +754,58 @@ function playAt(idx) {
   player.src = L.audioUrl(reciter(), playSurahInfo.number, playlist[pi].number, audioMirror);
   player.playbackRate = L.speedVal($("#speedSel").value);
   player.play().catch(e => { if (e && e.name !== "AbortError") toast("Не удалось включить звук. Нажмите ▶ ещё раз."); });
+  prepWords();
   markPlaying(true);
   updateBar();
 }
+// Подсветка слова, которое сейчас читает чтец: время слов с Quran.com (L.QC_RECITATIONS, 12 чтецов),
+// грузится по одной суре только во время воспроизведения; без сети или у других чтецов просто не подсвечивается
+const segCache = new Map();
+function loadSegs(folder, surah) {
+  const rid = L.QC_RECITATIONS[folder];
+  if (!rid) return Promise.resolve(null);
+  const k = rid + ":" + surah;
+  if (!segCache.has(k)) {
+    segCache.set(k, fetch(`https://api.quran.com/api/v4/recitations/${rid}/by_chapter/${surah}?per_page=300&fields=segments`)
+      .then(r => r.ok ? r.json() : Promise.reject(new Error(String(r.status))))
+      .then(L.parseSegments)
+      .catch(() => { segCache.delete(k); return null; }));
+  }
+  return segCache.get(k);
+}
+let curSegs = null, wordRaf = 0, litKey = "";
+function setLitWord(i) {
+  const a = playlist[pi];
+  const key = a && i >= 0 && state.surah && playSurahInfo && playSurahInfo.number === state.surah.number ? `${a.number}:${i}` : "";
+  if (key === litKey) return;
+  litKey = key;
+  $$("#ayahs .ar .w.rd").forEach(x => x.classList.remove("rd"));
+  if (key) { const el = $(`#ayah-${a.number} .ar .w[data-w="${i}"]`); if (el) el.classList.add("rd"); }
+}
+function wordTick() {
+  wordRaf = 0;
+  if (!curSegs || player.paused) return;
+  setLitWord(L.segWord(curSegs, player.currentTime * 1000));
+  wordRaf = requestAnimationFrame(wordTick);
+}
+function startWordTick() { if (!wordRaf && curSegs && !player.paused) wordRaf = requestAnimationFrame(wordTick); }
+function prepWords() {
+  curSegs = null; setLitWord(-1);
+  const a = playlist[pi];
+  if (!a || !ls.get("hlWord", true)) return;
+  const want = `${reciter()}:${playSurahInfo.number}:${a.number}`;
+  loadSegs(reciter(), playSurahInfo.number).then(m => {
+    const now = playlist[pi];
+    if (!m || !now || `${reciter()}:${playSurahInfo.number}:${now.number}` !== want) return;
+    curSegs = m[now.number] || null;
+    startWordTick();
+  });
+}
+player.addEventListener("playing", startWordTick);
 function stopPlayer() {
   player.pause(); player.removeAttribute("src"); player.load();
   pi = -1; playlist = []; playSurahInfo = null; state.loop = false;
+  curSegs = null; setLitWord(-1);
   markPlaying(); updateBar();
 }
 function markPlaying(scroll) {
@@ -1014,6 +1060,7 @@ async function init() {
   $("#showTafsir").checked = ls.get("showTafsir", true);
   $("#showTr").checked = ls.get("showTr", false);
   $("#autoScroll").checked = ls.get("autoScroll", true);
+  $("#hlWord").checked = ls.get("hlWord", true);
 
   bindEvents();
 
@@ -1210,6 +1257,7 @@ $("#readerPane").addEventListener("scroll", hideWord, { passive: true });
   $("#showTafsir").addEventListener("ionChange", e => { ls.set("showTafsir", e.detail.checked); applyTheme(); });
   $("#showTr").addEventListener("ionChange", e => { ls.set("showTr", e.detail.checked); applyTheme(); });
   $("#autoScroll").addEventListener("ionChange", e => ls.set("autoScroll", e.detail.checked));
+  $("#hlWord").addEventListener("ionChange", e => { ls.set("hlWord", e.detail.checked); prepWords(); });
   $("#openIntro").onclick = async () => { await $("#settings").dismiss(); showIntro(); };
   for (const id of MODALS) {
     $("#" + id).addEventListener("ionModalDidDismiss", e => { if (e.target.id === id) onModalClosed(id); });
