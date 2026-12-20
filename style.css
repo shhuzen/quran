@@ -262,7 +262,7 @@ body:not(.show-tf) .tf { display: none; }
 .tf-body p:last-child { margin-bottom: 0; }
 .tf.clamp .tf-body { max-height: 12.5em; overflow: hidden; -webkit-mask-image: linear-gradient(#000 70%, transparent); mask-image: linear-gradient(#000 70%, transparent); }
 .tf-more { margin-top: 8px; color: var(--strong); font-size: 14px; font-weight: 600; display: inline-flex; align-items: center; gap: 4px; min-height: 32px; }
-.tf .q { color: var(--strong); }
+.tf .q { color: var(--strong); font-weight: 600; }
 .tf .quote { color: var(--blue); }
 .tf .src { color: var(--muted); font-size: .92em; font-style: italic; }
 

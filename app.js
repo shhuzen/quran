@@ -536,9 +536,12 @@ function showWord(art, idxs) {
   wordTip.style.top = (top - th - 8 > 60 ? top - th - 8 : bottom + 8) + "px";
   haptic("select");
 }
-// Выделение 1-6 слов в одном аяте - их перевод
+// Выделение 1-6 слов в одном аяте - их перевод. Пока выключено по просьбе владельца (20.12.2026):
+// оставлен только перевод одного слова по нажатию. Доработать и включить - README «Отложено».
+const WBW_SELECT = false;
 let selTimer = 0;
 document.addEventListener("selectionchange", () => {
+  if (!WBW_SELECT) return;
   clearTimeout(selTimer);
   selTimer = setTimeout(() => {
     const sel = window.getSelection();
