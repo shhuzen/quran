@@ -8,7 +8,25 @@
 <meta name="description" content="Священный Куран: арабский текст, смысловой перевод и тафсир Ибн Аби Хатима, чтецы, закладки, поиск.">
 <meta name="theme-color" content="#000000">
 <link rel="icon" href="icon.svg?v=3" type="image/svg+xml">
-<link rel="apple-touch-icon" href="icon.svg?v=3">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Куран">
+<!-- splash:start -->
+<link rel="apple-touch-startup-image" href="icons/splash-1320x2868.png" media="(device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+<link rel="apple-touch-startup-image" href="icons/splash-1206x2622.png" media="(device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+<link rel="apple-touch-startup-image" href="icons/splash-1290x2796.png" media="(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+<link rel="apple-touch-startup-image" href="icons/splash-1179x2556.png" media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+<link rel="apple-touch-startup-image" href="icons/splash-1284x2778.png" media="(device-width: 428px) and (device-height: 926px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+<link rel="apple-touch-startup-image" href="icons/splash-1170x2532.png" media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+<link rel="apple-touch-startup-image" href="icons/splash-1242x2688.png" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+<link rel="apple-touch-startup-image" href="icons/splash-1125x2436.png" media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+<link rel="apple-touch-startup-image" href="icons/splash-828x1792.png" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
+<link rel="apple-touch-startup-image" href="icons/splash-1242x2208.png" media="(device-width: 414px) and (device-height: 736px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+<link rel="apple-touch-startup-image" href="icons/splash-750x1334.png" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
+<link rel="apple-touch-startup-image" href="icons/splash-640x1136.png" media="(device-width: 320px) and (device-height: 568px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
+<!-- splash:end -->
 <link rel="manifest" href="manifest.webmanifest">
 <script>
 (function () {
@@ -25,7 +43,7 @@
 <script type="module" src="vendor/ionic/dist/ionic.esm.js"></script>
 <script nomodule src="vendor/ionic/dist/ionic.js"></script>
 <link rel="stylesheet" href="vendor/ionic/css/core.css">
-<link rel="stylesheet" href="style.css?v=25">
+<link rel="stylesheet" href="style.css?v=26">
 </head>
 <body>
 <a class="skip" href="#readerPane">К тексту</a>
@@ -143,6 +161,12 @@
     </ion-toolbar>
   </ion-header>
   <ion-content class="set-content">
+    <ion-list inset="true" id="installList" hidden>
+      <ion-item button="true" detail="true" id="installApp">
+        <ion-icon slot="start" name="download-outline"></ion-icon>
+        <ion-label>Установить приложение<p>Иконка на экране «Домой», работает без интернета</p></ion-label>
+      </ion-item>
+    </ion-list>
     <ion-list inset="true">
       <ion-item>
         <ion-label>Тема</ion-label>
@@ -230,7 +254,7 @@
 </ion-modal>
 
 <!-- Плеер -->
-<audio id="player" preload="none"></audio>
+<audio id="player" preload="none" playsinline webkit-playsinline></audio>
 <div id="playerBar" class="playerbar" hidden>
   <div class="player-in">
     <div class="player-top">
@@ -259,7 +283,7 @@
 
 <script src="lucide.min.js?v=3"></script>
 <script>window.QURAN_STATIC = true;</script>
-<script src="logic.js?v=25"></script>
-<script src="app.js?v=25"></script>
+<script src="logic.js?v=26"></script>
+<script src="app.js?v=26"></script>
 </body>
 </html>

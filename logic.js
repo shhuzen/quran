@@ -11,8 +11,24 @@ function filterSurahs(surahs, tag, query) {
   }
   return list;
 }
-function audioUrl(reciterId, globalAyah) {
-  return `https://cdn.islamic.network/quran/audio/128/${reciterId}/${globalAyah}.mp3`;
+// Аудио по аяту из EveryAyah: файл SSSAAA.mp3. Сервер отвечает на Range кодом 206 - это нужно Safari на iPhone.
+// mirror = зеркало quranicaudio.com на случай, если основной сервер не ответил.
+const AUDIO_HOSTS = ["https://everyayah.com/data/", "https://mirrors.quranicaudio.com/everyayah/"];
+function audioUrl(reciterId, surah, ayah, mirror) {
+  const p = n => String(n).padStart(3, "0");
+  return `${AUDIO_HOSTS[mirror ? 1 : 0]}${reciterId}/${p(surah)}${p(ayah)}.mp3`;
+}
+// Сохранённый чтец из версий до 2.4 (id alquran.cloud) -> папка EveryAyah
+const OLD_RECITERS = {
+  "ar.alafasy": "Alafasy_128kbps", "ar.husary": "Husary_128kbps", "ar.husarymujawwad": "Husary_128kbps_Mujawwad",
+  "ar.minshawi": "Minshawy_Murattal_128kbps", "ar.mahermuaiqly": "MaherAlMuaiqly128kbps", "ar.muhammadayyoub": "Muhammad_Ayyoub_128kbps",
+  "ar.muhammadjibreel": "Muhammad_Jibreel_128kbps", "ar.hudhaify": "Hudhaify_128kbps", "ar.shaatree": "Abu_Bakr_Ash-Shaatree_128kbps",
+  "ar.ahmedajamy": "Ahmed_ibn_Ali_al-Ajamy_128kbps_ketaballah.net", "ar.abdulbasitmurattal": "Abdul_Basit_Murattal_64kbps",
+  "ar.abdullahbasfar": "Abdullah_Basfar_64kbps",
+};
+function reciterId(saved) {
+  const id = String(saved || "").replace(/-2$/, "");
+  return OLD_RECITERS[id] || id || "Alafasy_128kbps";
 }
 function nextIntroStep(i, total) { return i + 1 < total ? i + 1 : null; }
 // Закладки: ключ аята "s:a", добавка/убавка из списка
@@ -89,6 +105,6 @@ function introBody(title, text) {
   if (first >= 0 && key(lines[first]) === key(title)) lines.splice(first, 1);
   return lines.join("\n").replace(/^\s*\n+/, "").replace(/\n+\s*$/, "");
 }
-const QuranLogic = { norm, filterSurahs, audioUrl, nextIntroStep, toggleBm, speedVal, snippetHtml, parseRef, plural, fmtTime, searchRows, introBody };
+const QuranLogic = { norm, filterSurahs, audioUrl, reciterId, nextIntroStep, toggleBm, speedVal, snippetHtml, parseRef, plural, fmtTime, searchRows, introBody };
 if (typeof window !== "undefined") window.QuranLogic = QuranLogic;
 if (typeof module !== "undefined") module.exports = QuranLogic;

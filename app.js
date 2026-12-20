@@ -100,6 +100,37 @@ function initTelegram() {
   tg.onEvent("themeChanged", applyTheme);
 }
 
+// ---------- установка на телефон (PWA) ----------
+// Android и Chrome на компьютере: системное окно через beforeinstallprompt.
+// iPhone такого окна не даёт - показываем, где в Safari «На экран „Домой“».
+let installPrompt = null;
+const standalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+const isIOS = () => /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+function syncInstall() {
+  const list = $("#installList");
+  if (list) list.hidden = inTg || standalone() || !(installPrompt || isIOS() || matchMedia("(pointer: coarse)").matches);
+}
+window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); installPrompt = e; syncInstall(); });
+window.addEventListener("appinstalled", () => { installPrompt = null; syncInstall(); toast("Приложение установлено"); });
+async function installApp() {
+  if (installPrompt) {
+    const p = installPrompt;
+    installPrompt = null;
+    await p.prompt();
+    syncInstall();
+    return;
+  }
+  const al = document.createElement("ion-alert");
+  al.header = "Установить приложение";
+  al.message = isIOS()
+    ? "В Safari нажмите «Поделиться» (квадрат со стрелкой вверх), затем «На экран „Домой“» и «Добавить»."
+    : "Откройте меню браузера (⋮) и выберите «Установить приложение» или «Добавить на главный экран».";
+  al.buttons = ["Понятно"];
+  document.body.appendChild(al);
+  al.addEventListener("ionAlertDidDismiss", () => al.remove());
+  await al.present();
+}
+
 function isDark() {
   const v = ls.get("dark", null);
   if (v !== null) return !!v;
@@ -495,7 +526,12 @@ function onChromeScroll() {
 function setChromeHidden(v) { document.body.classList.toggle("chrome-hidden", v); }
 
 // ---------- плеер ----------
-function reciter() { return $("#reciterSel").value || "ar.alafasy"; }
+function reciter() { return $("#reciterSel").value || "Alafasy_128kbps"; }
+// iPhone: без этого звук молчит, когда на телефоне включён беззвучный режим (Safari 17+)
+function audioSessionPlayback() {
+  try { if (navigator.audioSession && navigator.audioSession.type !== "playback") navigator.audioSession.type = "playback"; } catch { /* старый Safari: API нет */ }
+}
+let audioMirror = false;
 function startPlaylist(surah, idx) {
   playlist = surah.ayahs; playSurahInfo = { number: surah.number, translation: surah.translation };
   playAt(idx);
@@ -503,7 +539,8 @@ function startPlaylist(surah, idx) {
 function playAt(idx) {
   if (idx < 0 || idx >= playlist.length) return;
   pi = idx;
-  player.src = L.audioUrl(reciter(), playlist[pi].audio);
+  audioSessionPlayback();
+  player.src = L.audioUrl(reciter(), playSurahInfo.number, playlist[pi].number, audioMirror);
   player.playbackRate = L.speedVal($("#speedSel").value);
   player.play().catch(e => { if (e && e.name !== "AbortError") toast("Не удалось включить звук. Нажмите ▶ ещё раз."); });
   markPlaying(true);
@@ -552,6 +589,9 @@ player.addEventListener("ended", () => {
   else updateBar();
 });
 player.addEventListener("error", () => {
+  if (pi < 0 || !player.getAttribute("src")) return;
+  // основной сервер не ответил: тот же аят с зеркала, дальше играем с него
+  if (!audioMirror) { audioMirror = true; playAt(pi); return; }
   if (pi >= 0 && player.getAttribute("src")) toast("Аудио этого чтеца сейчас недоступно. Выберите другого чтеца или проверьте интернет.", 4000);
 });
 player.addEventListener("timeupdate", () => {
@@ -738,10 +778,11 @@ async function init() {
   j("/api/reciters").then(rec => {
     $("#reciterSel").innerHTML = rec.map(r => `<option value="${esc(r.id)}">${esc(r.name)}</option>`).join("");
     $("#reciterSel2").innerHTML = rec.map(r => `<ion-select-option value="${esc(r.id)}">${esc(r.name)}</ion-select-option>`).join("");
-    let saved = ls.get("reciter", "ar.alafasy");
-    if (!rec.some(r => r.id === saved)) saved = rec.some(r => r.id === "ar.alafasy") ? "ar.alafasy" : (rec[0] || {}).id;
+    let saved = L.reciterId(ls.get("reciter", ""));
+    if (!rec.some(r => r.id === saved)) saved = (rec[0] || {}).id;
     $("#reciterSel").value = $("#reciterSel2").value = saved || "";
-  }).catch(() => toast("Список чтецов не загрузился, используется Мишари Алафаси."));
+    if (saved) ls.set("reciter", saved);
+  }).catch(() => toast("Список чтецов не загрузился, используется Мишари аль-Афаси."));
   j("/api/juz").then(d => {
     state.juz = d; renderJuz();
     $("#jumpJuz").innerHTML = `<option value="">Выбрать джуз</option>` + d.map(x => `<option value="${x.juz}">Джуз ${x.juz}</option>`).join("");
@@ -782,6 +823,7 @@ function bindEvents() {
   const reciterChange = e => {
     $("#reciterSel").value = $("#reciterSel2").value = e.target.value;
     ls.set("reciter", e.target.value);
+    audioMirror = false;
     if (pi >= 0) { const paused = player.paused; playAt(pi); if (paused) player.pause(); }
   };
   $("#reciterSel").onchange = reciterChange;
@@ -952,6 +994,8 @@ function bindEvents() {
     openModal("jumpSheet");
   };
   $("#fabJump").onclick = openJump;
+  $("#installApp").addEventListener("click", () => { closeModal("settings"); installApp(); });
+  syncInstall();
   $("#toTop").onclick = () => {
     haptic("light");
     const smooth = matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
