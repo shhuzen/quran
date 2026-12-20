@@ -1,0 +1,380 @@
+/* Священный Куран - своя дизайн-система поверх компонентов Ionic (вкладки, шторки, поиск, переключатели).
+   Стиль Vercel (Geist): чистый чёрный / белый, нейтральные серые, тонкие рамки, инверсные главные кнопки,
+   единственный цветной акцент - синий. Шрифты Geist и Geist Mono, арабский - Amiri.
+   --strong - выделенный текст, --inv/--on-inv - инверсная кнопка, --blue - акцент, --ring - рамка выделения.
+   Переменные --ion-* связывают компоненты Ionic с палитрой в обеих темах. */
+:root {
+  --sans: "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --bg: #ffffff; --surface: #ffffff; --surface-2: #fafafa; --hover: rgba(0,0,0,.04);
+  --line: rgba(0,0,0,.09); --text: #171717; --muted: #666666;
+  --strong: #000000; --inv: #171717; --on-inv: #ffffff; --blue: #0068d6;
+  --hl: rgba(0,0,0,.045); --ring: rgba(0,0,0,.16);
+  --shadow: 0 0 0 1px rgba(0,0,0,.08), 0 8px 30px rgba(0,0,0,.08);
+  --glass: rgba(255,255,255,.8);
+  --ar: 1; --tr: 1; --arfont: "Amiri Quran";
+  --top: 60px; --rail: 96px; --list: 360px;
+  color-scheme: light;
+}
+html.dark {
+  --bg: #000000; --surface: #0a0a0a; --surface-2: #111111; --hover: rgba(255,255,255,.06);
+  --line: rgba(255,255,255,.1); --text: #ededed; --muted: #a1a1a1;
+  --strong: #ffffff; --inv: #ededed; --on-inv: #0a0a0a; --blue: #52a8ff;
+  --hl: rgba(255,255,255,.07); --ring: rgba(255,255,255,.2);
+  --shadow: 0 0 0 1px rgba(255,255,255,.1), 0 8px 30px rgba(0,0,0,.6);
+  --glass: rgba(0,0,0,.72);
+  color-scheme: dark;
+}
+:root {
+  --ion-font-family: var(--sans);
+  --ion-background-color: var(--bg); --ion-background-color-rgb: 255, 255, 255;
+  --ion-text-color: var(--text); --ion-text-color-rgb: 23, 23, 23;
+  --ion-item-background: var(--surface); --ion-toolbar-background: var(--surface);
+  --ion-border-color: var(--line); --ion-item-border-color: var(--line);
+  --ion-overlay-background-color: var(--surface);
+  --ion-color-primary: #171717; --ion-color-primary-rgb: 23, 23, 23;
+  --ion-color-primary-contrast: #ffffff; --ion-color-primary-contrast-rgb: 255, 255, 255;
+  --ion-color-primary-shade: #000000; --ion-color-primary-tint: #2e2e2e;
+}
+html.dark {
+  --ion-background-color-rgb: 0, 0, 0; --ion-text-color-rgb: 237, 237, 237;
+  --ion-color-primary: #ededed; --ion-color-primary-rgb: 237, 237, 237;
+  --ion-color-primary-contrast: #0a0a0a; --ion-color-primary-contrast-rgb: 10, 10, 10;
+  --ion-color-primary-shade: #d1d1d1; --ion-color-primary-tint: #f0f0f0;
+  --ion-color-step-50: #0d0d0d; --ion-color-step-100: #1a1a1a; --ion-color-step-150: #262626;
+  --ion-color-step-200: #333333; --ion-color-step-250: #404040; --ion-color-step-300: #4d4d4d;
+  --ion-color-step-350: #595959; --ion-color-step-400: #666666; --ion-color-step-600: #999999; --ion-color-step-850: #d9d9d9;
+  --ion-background-color-step-50: #0d0d0d; --ion-background-color-step-100: #1a1a1a; --ion-background-color-step-150: #262626;
+  --ion-background-color-step-200: #333333; --ion-background-color-step-250: #404040; --ion-background-color-step-300: #4d4d4d;
+  --ion-background-color-step-350: #595959;
+  --ion-text-color-step-150: #c9c9c9; --ion-text-color-step-400: #a1a1a1; --ion-text-color-step-600: #6e6e6e;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+/* clip, а не hidden: hidden делает body контейнером прокрутки и ломает sticky-шапку чтения */
+html { -webkit-text-size-adjust: 100%; overflow-x: clip; }
+body { margin: 0; background: var(--bg); color: var(--text); overflow-x: clip;
+  font: 16px/1.55 var(--sans); -webkit-font-smoothing: antialiased; }
+button, input, select { font: inherit; color: inherit; }
+button { background: none; border: 0; padding: 0; cursor: pointer; }
+h1, h2, h3 { font-family: var(--sans); font-weight: 600; margin: 0; line-height: 1.25; letter-spacing: -0.02em; }
+:focus-visible { outline: 2px solid var(--inv); outline-offset: 2px; border-radius: 8px; }
+.muted { color: var(--muted); }
+.small { font-size: 13px; }
+svg.lucide { width: 20px; height: 20px; stroke-width: 1.9; flex: none; }
+
+.skip { position: absolute; left: -999px; top: 8px; z-index: 100; background: var(--inv); color: var(--on-inv); padding: 8px 14px; border-radius: 10px; }
+.skip:focus { left: 8px; }
+
+/* ---------- кнопки ---------- */
+.ibtn { min-width: 40px; min-height: 40px; display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 12px; color: var(--text); transition: background .15s, color .15s; flex: none; }
+.ibtn:hover { background: var(--hover); color: var(--strong); }
+.ibtn.txt { font-family: var(--mono); font-weight: 700; font-size: 14px; padding: 0 6px; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px;
+  padding: 0 16px; border-radius: 12px; font-weight: 600; font-size: 15px; transition: filter .15s, background .15s; }
+.btn.primary { background: var(--inv); color: var(--on-inv); }
+.btn.primary:hover { filter: brightness(1.08); }
+.btn.ghost { border: 1px solid var(--line); }
+.btn.ghost:hover { background: var(--hover); }
+.btn.block { width: 100%; }
+.btn svg.lucide { width: 18px; height: 18px; }
+
+/* ---------- шапка ---------- */
+.topbar { position: sticky; top: 0; z-index: 30; height: var(--top); background: var(--glass);
+  -webkit-backdrop-filter: blur(16px) saturate(160%); backdrop-filter: blur(16px) saturate(160%);
+  border-bottom: 1px solid var(--line); }
+.topbar-in { max-width: 1680px; margin: 0 auto; height: 100%; padding: 0 12px; display: flex; align-items: center; gap: 8px; }
+.brand { display: flex; align-items: center; gap: 10px; color: inherit; text-decoration: none; min-width: 0; }
+.brand img { border-radius: 9px; flex: none; }
+.brand span { font-family: var(--sans); font-size: 18px; font-weight: 600; letter-spacing: -0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.top-actions { margin-left: auto; display: flex; gap: 2px; }
+
+/* ---------- раскладка ---------- */
+.layout { max-width: 1680px; margin: 0 auto; }
+/* вкладки - ion-tab-bar: внизу на телефоне, рельс слева на десктопе; заливка иконки у выбранной вкладки, как в iOS */
+ion-tab-bar.tabs { --background: var(--glass); --border: 1px solid var(--line); --color: var(--muted); --color-selected: var(--strong); }
+ion-tab-button.tab { --color: var(--muted); --color-selected: var(--strong); --ripple-color: transparent; min-width: 0; }
+ion-tab-button.tab ion-label { font-family: var(--sans); font-size: 11px; font-weight: 500; }
+ion-tab-button.tab ion-icon { font-size: 25px; }
+ion-tab-button .i-on, ion-tab-button.tab-selected .i-off { display: none; }
+ion-tab-button.tab-selected .i-on { display: block; }
+.listpane { padding: 12px 12px 130px; min-width: 0; }
+.readerpane { min-width: 0; outline: none; }
+.pane-title { font-size: 28px; font-weight: 700; margin: 6px 4px 12px; }
+.contents-head { margin-bottom: 12px; }
+body:not(.tab-surahs) .contents-head { display: none; }
+#seg { --background: rgba(var(--ion-text-color-rgb), .07); }
+#seg ion-segment-button { --indicator-color: var(--surface); --color: var(--muted); --color-checked: var(--text); font-family: var(--sans); min-height: 34px; }
+html.dark #seg ion-segment-button { --indicator-color: #262626; }
+#seg ion-segment-button { --indicator-box-shadow: 0 0 0 1px var(--line); }
+#search { padding: 0 0 10px; --background: rgba(var(--ion-text-color-rgb), .07); --color: var(--text); --placeholder-color: var(--muted); --icon-color: var(--muted); --cancel-button-color: var(--strong); }
+
+/* телефон и планшет: нижняя панель вкладок, список и чтение сменяют друг друга */
+@media (max-width: 1023px) {
+  :root { --tabbar: calc(50px + env(safe-area-inset-bottom)); }
+  ion-tab-bar.tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 45; transition: transform .25s ease;
+    -webkit-backdrop-filter: blur(20px) saturate(180%); backdrop-filter: blur(20px) saturate(180%); }
+  body.chrome-hidden ion-tab-bar.tabs { transform: translateY(100%); }
+  .readerpane { display: none; }
+  body.reading .readerpane { display: block; }
+  body.reading .listpane, body.reading .topbar { display: none; }
+  #welcome { display: none; }
+  .listpane { padding-bottom: calc(var(--tabbar) + 40px); }
+  #view-surah { padding-bottom: calc(var(--tabbar) + 60px); }
+  .playerbar { bottom: var(--tabbar); transition: bottom .25s ease; }
+  body.chrome-hidden .playerbar { bottom: 0; }
+  .toast { bottom: calc(var(--tabbar) + 16px); }
+}
+@media (max-width: 560px) { .hide-sm { display: none !important; } }
+@media (max-width: 420px) { .brand span { font-size: 17px; } }
+/* десктоп: рельс разделов | список | чтение */
+@media (min-width: 1024px) {
+  .layout { display: grid; grid-template-columns: var(--rail) var(--list) minmax(0, 1fr); height: calc(100dvh - var(--top)); }
+  ion-tab-bar.tabs { flex-direction: column; justify-content: flex-start; height: auto; padding: 14px 8px; gap: 6px;
+    --background: transparent; --border: 0; border-right: 1px solid var(--line); }
+  ion-tab-button.tab { flex: none; width: 100%; max-width: none; height: 66px; border-radius: 12px; transition: background .15s; }
+  ion-tab-button.tab ion-label { font-size: 12px; }
+  ion-tab-button.tab:hover { background: var(--hover); }
+  ion-tab-button.tab-selected { background: var(--hl); }
+  .tab-read { display: none; }
+  .listpane { overflow-y: auto; border-right: 1px solid var(--line); padding: 14px 14px 140px; overscroll-behavior: contain; }
+  .readerpane { overflow-y: auto; overscroll-behavior: contain; scroll-padding-top: 76px; }
+}
+@media (min-width: 1280px) { :root { --list: 390px; } }
+
+/* ---------- поиск, фильтры ---------- */
+
+.chips { display: flex; gap: 6px; overflow-x: auto; padding: 2px 0 10px; scrollbar-width: none; margin-bottom: 4px; }
+.chips::-webkit-scrollbar { display: none; }
+.chip { flex: none; min-height: 34px; padding: 0 13px; border-radius: 999px; border: 1px solid var(--line); font-size: 13.5px;
+  color: var(--muted); white-space: nowrap; transition: all .15s; }
+.chip:hover { color: var(--text); border-color: var(--inv); }
+.chip.on { background: var(--inv); border-color: var(--inv); color: var(--on-inv); font-weight: 600; }
+
+.hint { color: var(--muted); font-size: 14px; margin: 4px 2px 12px; }
+.empty { color: var(--muted); font-size: 14px; padding: 18px 6px; text-align: center; }
+
+/* продолжить чтение */
+.contcard { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 12px 14px; margin-bottom: 12px;
+  border-radius: 14px; background: var(--hl); border: 1px solid var(--ring); transition: filter .15s; }
+.contcard:hover { filter: brightness(1.05); }
+.contcard svg.lucide { color: var(--strong); }
+.contcard small { display: block; color: var(--muted); font-size: 12.5px; }
+.contcard b { color: var(--strong); font-weight: 600; }
+
+/* ---------- строки списков ---------- */
+.rows { display: flex; flex-direction: column; gap: 2px; }
+.surahRow { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 10px 10px; border-radius: 12px;
+  cursor: pointer; transition: background .12s; position: relative; }
+.surahRow:hover { background: var(--hover); }
+.surahRow.cur { background: var(--hl); box-shadow: inset 0 0 0 1px var(--ring); }
+.surahRow .names { flex: 1; min-width: 0; }
+.surahRow .names b { display: block; font-weight: 600; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.surahRow .names span { display: block; color: var(--muted); font-size: 13px; margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.surahRow .ar { font-family: "Amiri Quran", "Amiri", serif; font-size: 20px; color: var(--strong); white-space: nowrap; line-height: 1.6; flex: none; max-width: 42%; overflow: hidden; text-overflow: ellipsis; }
+.surahRow .rm { color: var(--muted); }
+.surahRow .rm:hover { color: #d9534f; }
+
+/* номер в восьмиконечной звезде */
+.badge { width: 34px; height: 34px; flex: none; display: flex; align-items: center; justify-content: center;
+  font: 500 13px/1 var(--mono); color: var(--muted); border: 1px solid var(--line); border-radius: 8px; background: var(--surface-2); }
+.surahRow.cur .badge { color: var(--on-inv); background: var(--inv); border-color: var(--inv); }
+
+.pagegrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(52px, 1fr)); gap: 6px; }
+.pagegrid button { min-height: 44px; border-radius: 10px; border: 1px solid var(--line); font-size: 14px; transition: all .12s; }
+.pagegrid button:hover { border-color: var(--inv); color: var(--strong); }
+.pagegrid .juzmark { grid-column: 1 / -1; color: var(--muted); font-size: 13px; padding: 10px 2px 2px; font-family: var(--sans); }
+
+/* результаты поиска по тексту */
+.res-head { display: flex; justify-content: space-between; align-items: baseline; color: var(--muted); font-size: 13px; margin: 2px 4px 6px; }
+.resRow { display: block; width: 100%; text-align: left; padding: 10px 12px; border-radius: 12px; font-size: 14.5px; line-height: 1.5; transition: background .12s; }
+.resRow:hover { background: var(--hover); }
+.resRow .ref { display: flex; gap: 8px; align-items: baseline; margin-bottom: 2px; }
+.resRow .ref b { color: var(--strong); font-weight: 700; }
+.resRow .ref span { color: var(--muted); font-size: 12.5px; }
+.resRow mark { background: color-mix(in srgb, var(--blue) 20%, transparent); color: var(--strong); border-radius: 3px; padding: 0 1px; font-weight: 600; }
+.res-sep { height: 1px; background: var(--line); margin: 12px 4px; }
+
+/* ---------- приветствие (десктоп без открытой суры) ---------- */
+.welcome { min-height: 100%; display: flex; align-items: center; justify-content: center; padding: 40px 32px; text-align: center; }
+.welcome-in { max-width: 560px; }
+.welcome-ar { font-family: "Amiri Quran", "Amiri", serif; font-size: 40px; color: var(--strong); margin: 0 0 18px; line-height: 2; }
+.welcome h2 { font-size: 28px; margin-bottom: 10px; }
+.welcome p { font-size: 16px; line-height: 1.7; }
+.welcome-actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 22px; }
+
+/* ---------- чтение ---------- */
+#view-surah { max-width: 700px; margin: 0 auto; padding: 0 16px 160px; }
+.readbar { position: sticky; top: 0; z-index: 15; display: flex; align-items: center; gap: 2px; padding: 8px 0;
+  background: var(--bg); border-bottom: 1px solid var(--line); }
+.readbar-title { flex: 1; min-width: 0; text-align: center; padding: 2px 6px; border-radius: 12px; display: flex; flex-direction: column; align-items: center; transition: background .15s; }
+.readbar-title:hover { background: var(--hover); }
+#surahTitle { font: 600 17px/1.25 var(--sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+#readCtx { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; font-variant-numeric: tabular-nums; }
+.readbar-sep { width: 1px; height: 24px; background: var(--line); margin: 0 6px; }
+#playSurah { margin-left: 6px; }
+@media (max-width: 560px) {
+  .readbar-sep { display: none; }
+  #playSurah span { display: none; }
+  #playSurah { padding: 0 12px; margin-left: 2px; }
+}
+
+.ayahstrip { display: grid; grid-auto-flow: column; grid-auto-columns: 44px; gap: 6px; overflow-x: auto; padding: 10px 0;
+  scrollbar-width: thin; overscroll-behavior-x: contain; }
+.ayahstrip button { min-width: 44px; min-height: 44px; border-radius: 12px; border: 1px solid var(--line); font-size: 14px; font-weight: 600; color: var(--muted); transition: all .12s; }
+.ayahstrip button:hover { color: var(--text); border-color: var(--inv); }
+.ayahstrip button.cur { color: var(--on-inv); background: var(--inv); border-color: var(--inv); }
+
+.surahhead { text-align: center; padding: 26px 8px 18px; border-bottom: 1px solid var(--line); }
+.surahhead .sh-ar { font-family: "Amiri Quran", "Amiri", serif; font-size: 38px; color: var(--strong); line-height: 1.9; }
+.surahhead h1 { font-size: 26px; margin: 2px 0 6px; }
+.surahhead .sh-meta { color: var(--muted); font-size: 14px; }
+.bism { font-family: var(--arfont), "Amiri Quran", "Amiri", serif; font-size: calc(28px * var(--ar)); line-height: 2.1; margin: 18px 0 0; color: var(--text); }
+
+.ayah { padding: 20px 2px 22px; border-bottom: 1px solid var(--line); scroll-margin-top: 70px; position: relative; transition: background .25s; }
+.ayah.playing { background: var(--hl); box-shadow: inset 0 0 0 1px var(--ring); border-radius: 14px; padding-left: 14px; padding-right: 14px; }
+.ayah-head { display: flex; align-items: center; gap: 8px; }
+.ayah-ref { font: 500 13px/1 var(--mono); color: var(--strong); padding: 6px 9px; border-radius: 6px; background: var(--hl); border: 1px solid var(--line); }
+.ayah-meta { color: var(--muted); font-size: 12.5px; }
+.ayah-act { margin-left: auto; display: flex; gap: 2px; }
+.ayah-act button { width: 38px; height: 38px; display: inline-flex; align-items: center; justify-content: center; border-radius: 10px; color: var(--muted); transition: all .12s; }
+.ayah-act button:hover { background: var(--hover); color: var(--text); }
+.ayah-act button.on { color: var(--strong); }
+.ayah-act svg.lucide { width: 18px; height: 18px; }
+@media (pointer: coarse) { .ayah-act button { width: 44px; height: 44px; } }
+
+.ayah .ar { direction: rtl; text-align: right; font-family: var(--arfont), "Amiri Quran", "Amiri", serif;
+  font-size: calc(28px * var(--ar)); line-height: 2.25; margin: 14px 0 10px; word-spacing: .05em; }
+.ae { display: inline-flex; align-items: center; justify-content: center; min-width: 1.55em; height: 1.55em; padding: 0 .2em;
+  margin: 0 .25em; border: 1.5px solid var(--inv); border-radius: 50%; color: var(--strong); font-family: "Amiri", serif;
+  font-size: .62em; line-height: 1; vertical-align: .15em; }
+.ayah .tr-op { color: var(--blue); font-style: italic; font-size: calc(15px * var(--tr)); margin: 0 0 8px; }
+body:not(.show-tr) .ayah .tr-op { display: none; }
+.ayah .tr { font-size: calc(17.5px * var(--tr)); line-height: 1.75; max-width: 70ch; }
+
+.tf { margin-top: 14px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--line); padding: 12px 14px; font-size: calc(15px * var(--tr)); line-height: 1.75; }
+body:not(.show-tf) .tf { display: none; }
+.tf-label { font: 600 12.5px/1 var(--sans); color: var(--muted); margin-bottom: 8px; display: flex; align-items: center; gap: 6px; }
+.tf-label svg.lucide { width: 15px; height: 15px; }
+.tf-body p { margin: 0 0 .6em; }
+.tf-body p:last-child { margin-bottom: 0; }
+.tf.clamp .tf-body { max-height: 12.5em; overflow: hidden; -webkit-mask-image: linear-gradient(#000 70%, transparent); mask-image: linear-gradient(#000 70%, transparent); }
+.tf-more { margin-top: 8px; color: var(--strong); font-size: 14px; font-weight: 600; display: inline-flex; align-items: center; gap: 4px; min-height: 32px; }
+.tf .q { color: var(--strong); }
+.tf .quote { color: var(--blue); }
+.tf .src { color: var(--muted); font-size: .92em; font-style: italic; }
+
+.surahfoot { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 26px 0 10px; }
+.surahfoot button { text-align: left; padding: 14px 16px; border-radius: 14px; border: 1px solid var(--line); transition: all .15s; min-width: 0; }
+.surahfoot button:hover { border-color: var(--inv); background: var(--hover); }
+.surahfoot button.next { text-align: right; grid-column: 2; }
+.surahfoot small { display: block; color: var(--muted); font-size: 12.5px; }
+.surahfoot b { font-weight: 600; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.loading { display: flex; justify-content: center; padding: 60px 0; color: var(--muted); }
+.spin { animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ---------- шторки Ionic (ion-modal, ion-action-sheet) ---------- */
+ion-modal { --background: var(--surface); --border-radius: 20px; color: var(--text); }
+ion-modal.auto-sheet { --height: auto; }
+@media (min-width: 768px) { ion-modal.auto-sheet, #settings { --width: 480px; } }
+ion-toolbar { --background: var(--surface); --color: var(--text); --border-color: var(--line); }
+ion-title { font-family: var(--sans); }
+#settings { --background: var(--bg); }
+#settings ion-toolbar { --background: var(--bg); }
+#settings ion-content { --background: var(--bg); }
+ion-toggle { --track-background-checked: #0070f3; --handle-background-checked: #ffffff; }
+#settings output { color: var(--strong); font-variant-numeric: tabular-nums; margin-left: 4px; }
+#themeSeg { width: auto; min-width: 190px; }
+.rng-a { font-family: Amiri, serif; font-size: 22px; line-height: 1; color: var(--muted); }
+.rng-a.sm { font-size: 14px; }
+.set-note { color: var(--muted); font-size: 13px; text-align: center; padding: 0 24px 32px; margin: 0; }
+.sheet-body { display: flex; flex-direction: column; gap: 14px; padding: 18px 18px calc(24px + env(safe-area-inset-bottom)); }
+.intro-modal { --background: var(--surface); }
+@media (min-width: 768px) { .intro-modal { --width: 720px; --height: min(86vh, 860px); } }
+#introContent { --background: var(--surface); }
+#introDots { padding-left: 16px; }
+.intro-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; background: var(--surface);
+  padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
+.sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.sheet-head h3 { font-size: 20px; }
+.row { display: flex; gap: 8px; }
+
+.field { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 15px; }
+.field.col { flex-direction: column; align-items: stretch; gap: 6px; }
+.field.col > span { display: flex; justify-content: space-between; color: var(--muted); font-size: 13.5px; }
+.field.grow { flex: 1; min-width: 0; }
+.field select, .field input[type=number] { min-height: 42px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--line);
+  background: var(--surface-2); max-width: 100%; min-width: 0; }
+.field > select { max-width: 60%; }
+.field.col > select { max-width: none; }
+.field.check { justify-content: flex-start; cursor: pointer; min-height: 32px; }
+.field.check input { width: 20px; height: 20px; accent-color: var(--inv); margin: 0; }
+input[type=range] { accent-color: var(--inv); width: 100%; }
+.jumprow { display: flex; gap: 10px; align-items: flex-end; }
+.jumprow #jumpN { width: 90px; }
+
+/* введение к тафсиру */
+.introbox { line-height: 1.75; font-size: 16px; }
+.introbox h2 { font-size: 22px; color: var(--strong); margin-bottom: 12px; }
+.introbox p { margin: 0 0 .8em; }
+.introbox blockquote { margin: 0 0 .8em; padding: 4px 0 4px 14px; border-left: 2px solid var(--inv); color: var(--text); }
+.introbox img { display: block; max-width: 100%; max-height: 46dvh; margin: 0 auto 14px; border-radius: 12px; border: 1px solid var(--line); }
+.dots { display: flex; gap: 6px; }
+.dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--line); }
+.dots i.on { background: var(--inv); width: 22px; border-radius: 4px; }
+
+/* ---------- кнопки аята ---------- */
+.ayah .ar { cursor: pointer; }
+.ayah-act .more { display: none; }
+@media (max-width: 560px) {
+  .ayah-act .rep, .ayah-act .bm:not(.on), .ayah-act .cp { display: none; }
+  .ayah-act .more { display: inline-flex; }
+}
+
+/* ---------- поиск: подсказки ---------- */
+.search-hints { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
+.search-hints:empty { display: none; }
+.search-hints .lbl { width: 100%; color: var(--muted); font-size: 13px; margin: 4px 2px 0; }
+
+/* недавнее */
+.recent { display: flex; gap: 8px; overflow-x: auto; padding: 2px 0 12px; scrollbar-width: none; }
+.recent::-webkit-scrollbar { display: none; }
+.recent button { flex: none; text-align: left; padding: 8px 12px; border-radius: 12px; border: 1px solid var(--line); font-size: 13.5px; max-width: 180px; }
+.recent button:hover { border-color: var(--inv); }
+.recent b { display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.recent small { color: var(--muted); font-size: 12px; }
+.sect-label { color: var(--muted); font: 600 13px/1 var(--sans); margin: 2px 2px 8px; }
+
+/* ---------- плеер ---------- */
+.playerbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; padding: 0 10px calc(10px + env(safe-area-inset-bottom)); pointer-events: none; }
+.player-in { pointer-events: auto; max-width: 640px; margin: 0 auto; background: var(--glass); -webkit-backdrop-filter: blur(18px) saturate(160%); backdrop-filter: blur(18px) saturate(160%);
+  border: 1px solid var(--line); border-radius: 20px; box-shadow: var(--shadow); padding: 8px 10px 8px 14px; }
+.player-top { display: flex; align-items: center; gap: 8px; }
+.np { flex: 1; min-width: 0; }
+.np-title { font: 600 14.5px/1.3 var(--sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.np-rec { max-width: 100%; background: transparent; border: 0; color: var(--muted); font-size: 12.5px; padding: 0; margin-left: -3px; cursor: pointer; }
+.speed { border: 1px solid var(--line); background: var(--surface-2); border-radius: 9px; font-size: 13px; padding: 4px 6px; min-height: 34px; }
+.player-ctl { display: flex; align-items: center; gap: 2px; margin-top: 2px; }
+.pbtn { width: 42px; height: 42px; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; color: var(--text); transition: background .12s, color .12s; flex: none; }
+.pbtn:hover { background: var(--hover); }
+.pbtn.on { color: var(--strong); background: var(--hl); }
+.pbtn.main { width: 48px; height: 48px; background: var(--inv); color: var(--on-inv); }
+.pbtn.main:hover { filter: brightness(1.08); background: var(--inv); }
+.pbtn.main svg.lucide { width: 22px; height: 22px; }
+.ptime { font-size: 12.5px; color: var(--muted); min-width: 38px; text-align: right; margin: 0 6px 0 4px; font-variant-numeric: tabular-nums; }
+#prog { flex: 1; min-width: 40px; height: 20px; }
+body.playing #view-surah, body.playing .listpane { padding-bottom: calc(var(--tabbar, 0px) + 170px); }
+
+/* ---------- уведомление ---------- */
+.toast { position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 60;
+  background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 12px; font-size: 14px; box-shadow: var(--shadow);
+  max-width: calc(100vw - 32px); animation: up .2s ease-out; }
+body.playing .toast { bottom: calc(var(--tabbar, 0px) + 150px); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}

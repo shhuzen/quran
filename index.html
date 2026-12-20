@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="ru" class="dark">
+<head>
+<meta charset="utf-8">
+<script src="vendor/telegram-web-app.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Священный Куран</title>
+<meta name="description" content="Священный Куран: арабский текст, смысловой перевод и тафсир Ибн Аби Хатима, чтецы, закладки, поиск.">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="icon.svg?v=2" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg?v=2">
+<link rel="manifest" href="manifest.webmanifest">
+<script>
+(function () {
+  var v = null;
+  try { v = JSON.parse(localStorage.getItem("dark")); } catch (e) { v = null; }
+  if (v === null) v = !window.matchMedia || !window.matchMedia("(prefers-color-scheme: light)").matches;
+  document.documentElement.classList.toggle("dark", v);
+})();
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Amiri+Quran&family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script>window.Ionic = { config: { mode: "ios", swipeBackEnabled: false } };</script>
+<script type="module" src="vendor/ionic/dist/ionic.esm.js"></script>
+<script nomodule src="vendor/ionic/dist/ionic.js"></script>
+<link rel="stylesheet" href="vendor/ionic/css/core.css">
+<link rel="stylesheet" href="style.css?v=23">
+</head>
+<body>
+<a class="skip" href="#readerPane">К тексту</a>
+
+<header class="topbar">
+  <div class="topbar-in">
+    <a class="brand" href="./" aria-label="Священный Куран - на главную">
+      <img src="icon.svg?v=2" alt="" width="34" height="34">
+      <span>Священный Куран</span>
+    </a>
+    <div class="top-actions">
+      <button id="searchBtn" class="ibtn hide-sm" title="Поиск (Ctrl+K)" aria-label="Поиск"><i data-lucide="search"></i></button>
+      <button id="themeBtn" class="ibtn" title="Сменить тему" aria-label="Сменить тему"><i data-lucide="sun"></i></button>
+      <button id="settingsBtn" class="ibtn" title="Настройки" aria-label="Настройки"><i data-lucide="settings-2"></i></button>
+    </div>
+  </div>
+</header>
+
+<div class="layout">
+  <ion-tab-bar id="tabs" class="tabs" selected-tab="surahs" translucent="true" aria-label="Разделы">
+    <ion-tab-button tab="read" data-tab="read" class="tab tab-read">
+      <ion-icon class="i-off" name="book-outline"></ion-icon><ion-icon class="i-on" name="book"></ion-icon><ion-label>Чтение</ion-label></ion-tab-button>
+    <ion-tab-button tab="surahs" data-tab="surahs" class="tab">
+      <ion-icon class="i-off" name="list-outline"></ion-icon><ion-icon class="i-on" name="list"></ion-icon><ion-label>Оглавление</ion-label></ion-tab-button>
+    <ion-tab-button tab="search" data-tab="search" class="tab">
+      <ion-icon class="i-off" name="search-outline"></ion-icon><ion-icon class="i-on" name="search"></ion-icon><ion-label>Поиск</ion-label></ion-tab-button>
+    <ion-tab-button tab="saved" data-tab="saved" class="tab">
+      <ion-icon class="i-off" name="bookmark-outline"></ion-icon><ion-icon class="i-on" name="bookmark"></ion-icon><ion-label>Закладки</ion-label></ion-tab-button>
+    <ion-tab-button tab="settings" data-tab="settings" class="tab">
+      <ion-icon class="i-off" name="settings-outline"></ion-icon><ion-icon class="i-on" name="settings"></ion-icon><ion-label>Настройки</ion-label></ion-tab-button>
+  </ion-tab-bar>
+
+  <aside id="listPane" class="listpane">
+    <div id="contentsHead" class="contents-head">
+      <ion-segment id="seg" value="surahs" aria-label="Оглавление">
+        <ion-segment-button value="surahs"><ion-label>Суры</ion-label></ion-segment-button>
+        <ion-segment-button value="juz"><ion-label>Джузы</ion-label></ion-segment-button>
+        <ion-segment-button value="pages"><ion-label>Страницы</ion-label></ion-segment-button>
+      </ion-segment>
+    </div>
+
+    <section id="view-surahs">
+      <div id="continueBar" hidden></div>
+      <div id="recentBar" hidden></div>
+      <div id="filters" class="chips" role="toolbar" aria-label="Группы сур"></div>
+      <div id="surahList" class="rows"></div>
+    </section>
+
+    <section id="view-juz" hidden>
+      <p class="hint">30 частей Курана. Нажмите, чтобы открыть джуз с первого аята.</p>
+      <div id="juzList" class="rows"></div>
+    </section>
+
+    <section id="view-pages" hidden>
+      <p class="hint">604 страницы мусхафа Мадины.</p>
+      <div id="pagesList" class="pagegrid"></div>
+    </section>
+
+    <section id="view-search" hidden>
+      <h2 class="pane-title">Поиск</h2>
+      <ion-searchbar id="search" debounce="250" enterkeyhint="search" autocomplete="off" spellcheck="false"
+        show-cancel-button="focus" cancel-button-text="Отмена"
+        placeholder="Сура, 2:255 или слово" aria-label="Поиск по сурам, аятам и тафсиру"></ion-searchbar>
+      <div id="searchHints" class="search-hints"></div>
+      <div id="searchSurahs" class="rows"></div>
+      <div id="searchRes" hidden aria-live="polite"></div>
+    </section>
+
+    <section id="view-saved" hidden>
+      <h2 class="pane-title">Закладки</h2>
+      <div id="savedList" class="rows"></div>
+    </section>
+  </aside>
+
+  <main id="readerPane" class="readerpane" tabindex="-1">
+    <section id="welcome" class="welcome">
+      <div class="welcome-in">
+        <p class="welcome-ar" lang="ar" dir="rtl">بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ</p>
+        <h2>Смысловой перевод и тафсир</h2>
+        <p class="muted">Арабский текст, перевод Абу Сулеймана и толкование из тафсира Ибн Аби Хатима. Выберите суру слева или продолжите с места, где остановились.</p>
+        <div id="welcomeActions" class="welcome-actions"></div>
+      </div>
+    </section>
+
+    <section id="view-surah" hidden>
+      <div class="readbar">
+        <button id="backBtn" class="ibtn" title="К списку сур" aria-label="К списку сур"><i data-lucide="arrow-left"></i></button>
+        <button id="prevSurahTop" class="ibtn" title="Предыдущая сура (←)" aria-label="Предыдущая сура"><i data-lucide="chevron-left"></i></button>
+        <button id="titleBtn" class="readbar-title" title="Перейти к суре, аяту, джузу или странице">
+          <span id="surahTitle"></span>
+          <small id="readCtx"></small>
+        </button>
+        <button id="nextSurahTop" class="ibtn" title="Следующая сура (→)" aria-label="Следующая сура"><i data-lucide="chevron-right"></i></button>
+        <span class="readbar-sep"></span>
+        <button id="fMinus" class="ibtn txt hide-sm" title="Уменьшить арабский шрифт" aria-label="Уменьшить шрифт">A−</button>
+        <button id="fPlus" class="ibtn txt hide-sm" title="Увеличить арабский шрифт" aria-label="Увеличить шрифт">A+</button>
+        <button id="fabJump" class="ibtn" title="Перейти" aria-label="Перейти к суре, аяту, джузу или странице"><i data-lucide="locate-fixed"></i></button>
+        <button id="playSurah" class="btn primary" title="Слушать с текущего аята до конца суры"><i data-lucide="play"></i><span>Слушать</span></button>
+      </div>
+      <div id="ayahGrid" class="ayahstrip" aria-label="Переход к аяту"></div>
+      <header id="surahHead" class="surahhead"></header>
+      <div id="ayahs"></div>
+      <nav id="surahFoot" class="surahfoot"></nav>
+    </section>
+  </main>
+</div>
+
+<!-- Настройки -->
+<ion-modal id="settings" keep-contents-mounted="true" aria-labelledby="settingsTitle">
+  <ion-header>
+    <ion-toolbar>
+      <ion-title id="settingsTitle">Настройки</ion-title>
+      <ion-buttons slot="end"><ion-button id="closeSettings" strong="true">Готово</ion-button></ion-buttons>
+    </ion-toolbar>
+  </ion-header>
+  <ion-content class="set-content">
+    <ion-list inset="true">
+      <ion-item>
+        <ion-label>Тема</ion-label>
+        <ion-segment id="themeSeg" slot="end" value="dark" aria-label="Тема">
+          <ion-segment-button value="dark"><ion-label>Тёмная</ion-label></ion-segment-button>
+          <ion-segment-button value="light"><ion-label>Светлая</ion-label></ion-segment-button>
+        </ion-segment>
+      </ion-item>
+      <ion-item>
+        <ion-select id="arFont" label="Шрифт арабского" interface="action-sheet" cancel-text="Отмена">
+          <ion-select-option value="quran">Amiri Quran</ion-select-option>
+          <ion-select-option value="amiri">Amiri</ion-select-option>
+        </ion-select>
+      </ion-item>
+      <ion-item>
+        <ion-range id="arSize" min="0.8" max="2.2" step="0.05" label-placement="stacked" aria-label="Размер арабского">
+          <div slot="label">Размер арабского <output id="arSizeOut"></output></div>
+          <span slot="start" class="rng-a sm">ع</span><span slot="end" class="rng-a">ع</span>
+        </ion-range>
+      </ion-item>
+      <ion-item>
+        <ion-range id="trSize" min="0.85" max="1.5" step="0.05" label-placement="stacked" aria-label="Размер перевода">
+          <div slot="label">Размер перевода <output id="trSizeOut"></output></div>
+          <span slot="start" class="rng-a sm">А</span><span slot="end" class="rng-a">А</span>
+        </ion-range>
+      </ion-item>
+    </ion-list>
+    <ion-list inset="true">
+      <ion-item><ion-toggle id="showTafsir" checked="true">Показывать тафсир</ion-toggle></ion-item>
+      <ion-item><ion-toggle id="showTr">Транслитерация</ion-toggle></ion-item>
+      <ion-item><ion-toggle id="autoScroll" checked="true">Следовать за чтецом</ion-toggle></ion-item>
+    </ion-list>
+    <ion-list inset="true">
+      <ion-item>
+        <ion-select id="reciterSel2" label="Чтец" interface="action-sheet" cancel-text="Отмена"></ion-select>
+      </ion-item>
+      <ion-item button="true" detail="true" id="openIntro">
+        <ion-icon slot="start" name="book-outline"></ion-icon>
+        <ion-label>Введение к тафсиру</ion-label>
+      </ion-item>
+    </ion-list>
+    <p class="set-note">Настройки, закладки и место чтения хранятся только в этом браузере.</p>
+  </ion-content>
+</ion-modal>
+
+<!-- Введение к тафсиру -->
+<ion-modal id="view-intro" class="intro-modal" keep-contents-mounted="true" aria-label="Введение к тафсиру">
+  <ion-header>
+    <ion-toolbar>
+      <div id="introDots" class="dots" aria-hidden="true"></div>
+      <ion-buttons slot="end"><ion-button id="introClose" aria-label="Закрыть"><ion-icon slot="icon-only" name="close"></ion-icon></ion-button></ion-buttons>
+    </ion-toolbar>
+  </ion-header>
+  <ion-content id="introContent" class="ion-padding">
+    <div id="introBox" class="introbox"></div>
+  </ion-content>
+  <ion-footer>
+    <div class="intro-foot">
+      <button id="introSkip" class="btn ghost">Пропустить</button>
+      <div class="row">
+        <button id="introPrev" class="btn ghost">Назад</button>
+        <button id="introNext" class="btn primary">Далее</button>
+      </div>
+    </div>
+  </ion-footer>
+</ion-modal>
+
+<!-- Переход -->
+<ion-modal id="jumpSheet" class="auto-sheet" keep-contents-mounted="true" aria-labelledby="jumpTitle">
+  <div class="sheet-body">
+    <div class="sheet-head">
+      <h3 id="jumpTitle">Перейти</h3>
+      <button id="jumpClose" class="ibtn" title="Закрыть" aria-label="Закрыть"><i data-lucide="x"></i></button>
+    </div>
+    <div class="jumprow">
+      <label class="field col grow"><span>Сура</span><select id="jumpSurah"></select></label>
+      <label class="field col"><span>Аят</span><input id="jumpN" type="number" min="1" inputmode="numeric" placeholder="1"></label>
+    </div>
+    <button id="jumpGo" class="btn primary block">Открыть аят</button>
+    <div class="jumprow">
+      <label class="field col grow"><span>Джуз</span><select id="jumpJuz"></select></label>
+      <label class="field col grow"><span>Страница</span><select id="jumpPage"></select></label>
+    </div>
+  </div>
+</ion-modal>
+
+<!-- Плеер -->
+<audio id="player" preload="none"></audio>
+<div id="playerBar" class="playerbar" hidden>
+  <div class="player-in">
+    <div class="player-top">
+      <div class="np">
+        <div id="nowPlaying" class="np-title"></div>
+        <select id="reciterSel" class="np-rec" aria-label="Чтец"></select>
+      </div>
+      <select id="speedSel" class="speed" title="Скорость" aria-label="Скорость">
+        <option value="0.5">0.5×</option><option value="0.75">0.75×</option>
+        <option value="1" selected>1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option>
+      </select>
+      <button id="stopBtn" class="ibtn" title="Остановить и закрыть" aria-label="Остановить"><i data-lucide="x"></i></button>
+    </div>
+    <div class="player-ctl">
+      <button id="loopBtn" class="pbtn" title="Повторять аят" aria-label="Повторять аят" aria-pressed="false"><i data-lucide="repeat-1"></i></button>
+      <button id="prevAyah" class="pbtn" title="Предыдущий аят" aria-label="Предыдущий аят"><i data-lucide="skip-back"></i></button>
+      <button id="ppBtn" class="pbtn main" title="Играть / пауза" aria-label="Играть или пауза"><i data-lucide="play"></i></button>
+      <button id="nextAyah" class="pbtn" title="Следующий аят" aria-label="Следующий аят"><i data-lucide="skip-forward"></i></button>
+      <span id="ptime" class="ptime">0:00</span>
+      <input id="prog" type="range" min="0" max="100" step="0.1" value="0" aria-label="Позиция">
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+<script src="lucide.min.js?v=3"></script>
+<script>window.QURAN_STATIC = true;</script>
+<script src="logic.js?v=23"></script>
+<script src="app.js?v=23"></script>
+</body>
+</html>

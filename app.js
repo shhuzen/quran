@@ -1,0 +1,983 @@
+"use strict";
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const L = window.QuranLogic;
+const ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ESC[c]);
+const arDigits = n => String(n).replace(/\d/g, d => "٠١٢٣٤٥٦٧٨٩"[d]);
+const ayahsWord = n => `${n} ${L.plural(n, "аят", "аята", "аятов")}`;
+const desktop = () => window.matchMedia("(min-width: 1024px)").matches;
+
+// Иконки: статические <i data-lucide> - через createIcons, динамические - готовой SVG-строкой
+function icons() { if (window.lucide) lucide.createIcons({ attrs: { "aria-hidden": "true" } }); }
+const iconCache = {};
+function svg(name) {
+  if (name in iconCache) return iconCache[name];
+  let html = "";
+  const key = name.replace(/(^|-)(\w)/g, (m, a, b) => b.toUpperCase());
+  if (window.lucide && lucide.icons && lucide.icons[key]) {
+    const el = lucide.createElement(lucide.icons[key]);
+    el.setAttribute("class", "lucide lucide-" + name);
+    el.setAttribute("aria-hidden", "true");
+    html = el.outerHTML;
+  }
+  return (iconCache[name] = html);
+}
+
+const ls = {
+  get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* приватный режим: настройки живут до перезагрузки */ } }
+};
+const bms = () => ls.get("bm", []);
+
+const state = { surahs: [], tag: "", query: "", surah: null, intro: [], introI: 0, juz: [], pages: [], loop: false };
+const surahCache = new Map();
+const player = $("#player");
+let playlist = [], pi = -1, playSurahInfo = null;
+let openToken = 0, searchToken = 0, pushedReading = false;
+
+// Статическая версия (GitHub Pages, tools/build_static.py): ответы API лежат файлами api/*.json,
+// поиск идёт в браузере по api/search.json. С сервером (uvicorn) - обычные запросы /api/...
+const STATIC = !!window.QURAN_STATIC;
+const apiUrl = url => STATIC ? url.replace(/^\/api\//, "api/") + ".json" : url;
+async function j(url) {
+  const r = await fetch(apiUrl(url));
+  if (!r.ok) throw new Error(`${url}: ${r.status}`);
+  return r.json();
+}
+let searchRowsP = null;
+async function searchApi(q) {
+  if (!STATIC) return j("/api/search?q=" + encodeURIComponent(q));
+  if (!searchRowsP) searchRowsP = j("/api/search").catch(e => { searchRowsP = null; throw e; });
+  return L.searchRows(await searchRowsP, q, 50);
+}
+
+let toastT;
+function toast(msg, ms = 2600) {
+  const t = $("#toast");
+  t.textContent = msg; t.hidden = false;
+  clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, ms);
+}
+
+// ---------- тема и настройки ----------
+// ---------- Telegram Mini App ----------
+// SDK лежит локально (vendor/telegram-web-app.js); вне Telegram initData пустая и всё ниже не работает
+const tg = window.Telegram && window.Telegram.WebApp;
+const inTg = !!(tg && tg.initData);
+// Имя бота для ссылок «открыть аят в Telegram» (t.me/<бот>?startapp=2_255); пусто - ссылка на сайт
+const TG_BOT = "";
+const haptic = kind => { if (inTg && tg.HapticFeedback) kind === "select" ? tg.HapticFeedback.selectionChanged() : tg.HapticFeedback.impactOccurred(kind); };
+function tgSync() {
+  if (!inTg) return;
+  const back = !!openModalId() || (!desktop() && document.body.classList.contains("reading"));
+  if (back) tg.BackButton.show(); else tg.BackButton.hide();
+}
+function tgBack() {
+  const sheet = document.querySelector("ion-action-sheet");
+  if (sheet) { sheet.dismiss(); return; }
+  const m = MODALS.find(id => $("#" + id).hasAttribute("data-open"));
+  if (m) { closeModal(m); return; }
+  if (document.body.classList.contains("reading")) $("#backBtn").click();
+}
+function initTelegram() {
+  if (!inTg) return;
+  document.documentElement.classList.add("in-tg");
+  tg.ready();
+  tg.expand();
+  if (tg.isVersionAtLeast("7.7")) tg.disableVerticalSwipes();
+  tg.BackButton.onClick(tgBack);
+  tg.onEvent("themeChanged", applyTheme);
+}
+
+function isDark() {
+  const v = ls.get("dark", null);
+  if (v !== null) return !!v;
+  return inTg ? tg.colorScheme === "dark" : !window.matchMedia("(prefers-color-scheme: light)").matches;
+}
+function applyTheme() {
+  const dark = isDark(), root = document.documentElement;
+  root.classList.toggle("dark", dark);
+  root.style.setProperty("--ar", ls.get("fontSize", "1"));
+  root.style.setProperty("--tr", ls.get("trSize", "1"));
+  root.style.setProperty("--arfont", ls.get("arFont", "quran") === "amiri" ? "Amiri" : "Amiri Quran");
+  document.body.classList.toggle("show-tf", ls.get("showTafsir", true));
+  document.body.classList.toggle("show-tr", ls.get("showTr", false));
+  $('meta[name="theme-color"]').setAttribute("content", dark ? "#000000" : "#ffffff");
+  if (inTg && tg.isVersionAtLeast("6.1")) { const c = dark ? "#000000" : "#ffffff"; tg.setHeaderColor(c); tg.setBackgroundColor(c); }
+  $("#themeBtn").innerHTML = svg(dark ? "sun" : "moon");
+  $("#themeBtn").title = dark ? "Светлая тема" : "Тёмная тема";
+  $("#themeSeg").value = dark ? "dark" : "light";
+  $("#arSizeOut").textContent = Math.round(ls.get("fontSize", "1") * 100) + "%";
+  $("#trSizeOut").textContent = Math.round(ls.get("trSize", "1") * 100) + "%";
+}
+function setArSize(v) {
+  v = Math.min(2.2, Math.max(0.8, +(+v).toFixed(2)));
+  ls.set("fontSize", String(v)); $("#arSize").value = v; applyTheme();
+}
+
+// ---------- шторки Ionic (ion-modal) ----------
+// Компоненты Ionic грузятся модулем; ждём их, но не дольше 4 с, чтобы приложение не зависло без них
+const ION_TAGS = ["ion-modal", "ion-tab-bar", "ion-segment", "ion-searchbar", "ion-toggle", "ion-range", "ion-select", "ion-action-sheet"];
+const ionReady = Promise.race([
+  Promise.all(ION_TAGS.map(t => customElements.whenDefined(t))),
+  new Promise(r => setTimeout(r, 4000))
+]);
+const MODALS = ["view-intro", "jumpSheet", "settings"];
+// Шторки снизу: точки остановки задаются свойством-массивом (атрибут-строку Ionic не разбирает)
+const SHEETS = { settings: [[0, 0.85, 1], 0.85], jumpSheet: [[0, 1], 1] };
+let lastFocus = null;
+async function openModal(id) {
+  const m = $("#" + id);
+  if (m.hasAttribute("data-open")) return;
+  lastFocus = document.activeElement;
+  m.setAttribute("data-open", "");
+  await customElements.whenDefined("ion-modal");
+  await m.present();
+  tgSync();
+}
+// до загрузки компонента: Ionic подхватит свойства, выставленные заранее, и сделает из модалок шторки
+for (const [id, [bp, ib]] of Object.entries(SHEETS)) { const m = $("#" + id); m.breakpoints = bp; m.initialBreakpoint = ib; }
+function closeModal(id) {
+  const m = $("#" + id);
+  if (m.hasAttribute("data-open")) m.dismiss();
+}
+function onModalClosed(id) {
+  $("#" + id).removeAttribute("data-open");
+  if (id === "view-intro") ls.set("introSeen", true);
+  if (lastFocus && document.contains(lastFocus)) lastFocus.focus();
+  tgSync();
+}
+const openModalId = () => MODALS.find(id => $("#" + id).hasAttribute("data-open")) || (document.querySelector("ion-action-sheet") ? "sheet" : undefined);
+
+// ---------- список сур ----------
+function arName(name) {
+  const w = String(name || "").split(" ");
+  return w.length > 1 && w[0].replace(/[\u064B-\u065F\u0670]/g, "") === "سورة" ? w.slice(1).join(" ") : name;
+}
+function surahRowHtml(s) {
+  const cur = state.surah && state.surah.number === s.number ? " cur" : "";
+  return `<button class="surahRow${cur}" data-n="${s.number}">
+      <span class="badge">${s.number}</span>
+      <span class="names"><b>${esc(s.translation)}</b><span>${ayahsWord(s.numberOfAyahs)}</span></span>
+      <span class="ar" lang="ar" dir="rtl">${esc(arName(s.name))}</span>
+    </button>`;
+}
+function renderList() {
+  const list = L.filterSurahs(state.surahs, state.tag, "");
+  $("#surahList").innerHTML = list.length ? list.map(surahRowHtml).join("") : `<p class="empty">В этой группе сур нет.</p>`;
+  renderContinue();
+}
+function markCurrentRow() {
+  $$("#surahList .surahRow, #searchSurahs .surahRow").forEach(r => r.classList.toggle("cur", !!state.surah && +r.dataset.n === state.surah.number));
+}
+
+// Недавно открытые суры (как «Recent» в Quran.com): последние 8, без повторов
+function pushRecent(s, a) {
+  const list = ls.get("recent", []).filter(x => x.s !== s);
+  list.unshift({ s, a });
+  ls.set("recent", list.slice(0, 8));
+}
+function renderRecent() {
+  const el = $("#recentBar"), last = lastPos();
+  const list = ls.get("recent", []).filter(x => !last || x.s !== last.s).filter(x => state.surahs.some(s => s.number === x.s)).slice(0, 7);
+  el.hidden = !list.length;
+  el.innerHTML = list.length ? `<div class="sect-label">Недавнее</div><div class="recent">` +
+    list.map(x => `<button data-open="${x.s}:${x.a}"><b>${x.s}. ${esc(surahName(x.s))}</b><small>аят ${x.a}</small></button>`).join("") + `</div>` : "";
+}
+
+function lastPos() {
+  const last = ls.get("last", null);
+  if (!last || !last.s) return null;
+  const s = state.surahs.find(x => x.number === last.s);
+  return s ? { s: last.s, a: Math.min(Math.max(1, last.a || 1), s.numberOfAyahs), sur: s } : null;
+}
+function renderContinue() {
+  const el = $("#continueBar"), last = lastPos();
+  const show = last && !(state.surah && desktop());
+  renderRecent();
+  el.hidden = !show;
+  if (show) {
+    el.innerHTML = `<button id="contBtn" class="contcard">${svg("history")}
+      <span><small>Продолжить чтение</small><b>${esc(last.sur.translation)}</b>, аят ${last.a}</span></button>`;
+    $("#contBtn").onclick = () => openSurah(last.s, last.a);
+  }
+  const wa = $("#welcomeActions");
+  wa.innerHTML = (last ? `<button class="btn primary" data-open="${last.s}:${last.a}">${svg("history")}<span>Продолжить: ${esc(last.sur.translation)}, аят ${last.a}</span></button>` : "") +
+    `<button class="btn ghost" data-open="1:1">${svg("book-open")}<span>Открыть Аль-Фатиху</span></button>` +
+    `<button class="btn ghost" data-intro="1">${svg("book-marked")}<span>Введение к тафсиру</span></button>`;
+}
+
+// ---------- джузы, страницы, закладки ----------
+function surahName(n) { const s = state.surahs.find(x => x.number === +n); return s ? s.translation : `Сура ${n}`; }
+function renderJuz() {
+  $("#juzList").innerHTML = state.juz.map(x => `
+    <button class="surahRow" data-j="${x.juz}">
+      <span class="badge">${x.juz}</span>
+      <span class="names"><b>Джуз ${x.juz}</b>
+        <span>${esc(surahName(x.start[0]))} ${x.start[0]}:${x.start[1]} - ${esc(surahName(x.end[0]))} ${x.end[0]}:${x.end[1]}</span></span>
+      ${svg("chevron-right")}
+    </button>`).join("") || `<p class="empty">Список джузов не загрузился.</p>`;
+}
+function juzOf(s, a) {
+  for (let i = state.juz.length - 1; i >= 0; i--) {
+    const st = state.juz[i].start;
+    if (s > st[0] || (s === st[0] && a >= st[1])) return state.juz[i].juz;
+  }
+  return 1;
+}
+function renderPages() {
+  let lastJ = 0, html = "";
+  for (const p of state.pages) {
+    const jz = state.juz.length ? juzOf(p.s, p.a) : 0;
+    if (jz && jz !== lastJ) { html += `<div class="juzmark">Джуз ${jz}</div>`; lastJ = jz; }
+    html += `<button data-p="${p.page}" title="Страница ${p.page}: ${esc(surahName(p.s))} ${p.s}:${p.a}">${p.page}</button>`;
+  }
+  $("#pagesList").innerHTML = html || `<p class="empty">Список страниц не загрузился.</p>`;
+}
+function renderSaved() {
+  const list = bms().map(k => k.split(":").map(Number)).filter(([s, a]) => s && a)
+    .sort((x, y) => x[0] - y[0] || x[1] - y[1]);
+  $("#savedList").innerHTML = list.length ? list.map(([s, a]) => `
+    <div class="surahRow" role="button" tabindex="0" data-s="${s}" data-a="${a}">
+      <span class="badge">${s}</span>
+      <span class="names"><b>${esc(surahName(s))}</b><span>аят ${a}</span></span>
+      <button class="ibtn rm" data-rm="${s}:${a}" title="Убрать из закладок" aria-label="Убрать из закладок">${svg("trash-2")}</button>
+    </div>`).join("")
+    : `<p class="empty">Закладок пока нет. Нажмите ${svg("bookmark")} у аята, чтобы сохранить его здесь.</p>`;
+}
+
+// ---------- поиск ----------
+const SEARCH_EXAMPLES = ["2:255", "36:1", "милостив", "терпение", "Рай", "Ибн Аббас"];
+function renderSearchHints() {
+  const el = $("#searchHints");
+  if (state.query.trim()) { el.innerHTML = ""; return; }
+  const recent = ls.get("recentQ", []);
+  el.innerHTML = (recent.length ? `<div class="lbl">Недавние запросы</div>` + recent.map(q => `<button class="chip" data-q="${esc(q)}">${esc(q)}</button>`).join("") : "") +
+    `<div class="lbl">Например</div>` + SEARCH_EXAMPLES.map(q => `<button class="chip" data-q="${esc(q)}">${esc(q)}</button>`).join("");
+}
+function rememberQuery(q) {
+  q = q.trim();
+  if (q.length < 2) return;
+  ls.set("recentQ", [q, ...ls.get("recentQ", []).filter(x => x !== q)].slice(0, 6));
+}
+function renderSearchSurahs() {
+  const q = state.query.trim();
+  const list = q ? L.filterSurahs(state.surahs, "", q) : [];
+  $("#searchSurahs").innerHTML = list.length ? `<div class="sect-label">Суры</div>` + list.map(surahRowHtml).join("") : "";
+  renderSearchHints();
+}
+function setQuery(q) {
+  state.query = q; $("#search").value = q;
+  renderSearchSurahs(); doSearch(q);
+}
+async function doSearch(q) {
+  const box = $("#searchRes"), tok = ++searchToken;
+  q = q.trim();
+  const ref = L.parseRef(q, state.surahs);
+  let head = "";
+  if (ref) {
+    head = `<button class="resRow" data-s="${ref.s}" data-a="${ref.a}"><div class="ref"><b>${ref.s}:${ref.a}</b><span>${esc(surahName(ref.s))}</span></div>Открыть аят</button>`;
+  }
+  if (q.length < 2 || /^\d+$/.test(q) || ref) {
+    if (!head && q && !$("#searchSurahs").children.length) head = `<p class="empty">Суры с таким номером нет. Для аята введите, например, 2:255.</p>`;
+    box.hidden = !head; box.innerHTML = head;
+    return;
+  }
+  let d;
+  try { d = await searchApi(q); }
+  catch (e) { if (tok === searchToken) { box.hidden = false; box.innerHTML = `<p class="empty">Поиск не ответил. Проверьте, что сервер запущен, и попробуйте снова.</p>`; } return; }
+  if (tok !== searchToken) return;
+  box.hidden = false;
+  const sep = $("#searchSurahs").children.length ? `<div class="res-sep"></div>` : "";
+  if (!d.results.length) {
+    box.innerHTML = $("#searchSurahs").children.length ? "" : `<p class="empty">По запросу «${esc(q)}» ничего не найдено ни в сурах, ни в переводе, ни в тафсире.</p>`;
+    box.hidden = !box.innerHTML;
+    return;
+  }
+  const more = d.total > d.results.length ? `, показаны первые ${d.results.length}` : "";
+  box.innerHTML = sep + `<div class="res-head"><span>В тексте: ${ayahsWord(d.total)}${more}</span></div>` +
+    d.results.map(r => `<button class="resRow" data-s="${r.surah}" data-a="${r.ayah}">
+      <div class="ref"><b>${r.surah}:${r.ayah}</b><span>${esc(surahName(r.surah))} · ${r.in === "tafsir" ? "тафсир" : "перевод"}</span></div>
+      ${r.cutLeft ? "… " : ""}${L.snippetHtml(r.snippet, q).replace(/<b>/g, "<mark>").replace(/<\/b>/g, "</mark>")}${r.cutRight ? " …" : ""}</button>`).join("");
+}
+
+// ---------- чтение суры ----------
+function markTf(t) {
+  return esc(t)
+    .replace(/\{([^{}]+)\}/g, `<span class="q">{$1}</span>`)
+    .replace(/«[^«»]+»/g, m => `<span class="quote">${m}</span>`)
+    .replace(/\((Тафсир[^()]*|[^()]*\d[^()]*)\)/g, `<span class="src">($1)</span>`);
+}
+function tafsirHtml(t) {
+  const paras = t.split(/\n+|(?=Слово (?:Его|Всевышнего|Аллаха)[^:]{0,25}:)/).map(x => x.trim()).filter(Boolean);
+  const long = t.length > 700;
+  return `<div class="tf${long ? " clamp" : ""}">
+    <div class="tf-label">${svg("book-marked")}Тафсир Ибн Аби Хатима</div>
+    <div class="tf-body">${paras.map(p => `<p>${markTf(p)}</p>`).join("")}</div>
+    ${long ? `<button class="tf-more">${svg("chevron-down")}Читать полностью</button>` : ""}
+  </div>`;
+}
+function ayahHtml(n, a, bm) {
+  const key = n + ":" + a.number, on = bm.includes(key);
+  const meta = [a.page ? `стр. ${a.page}` : "", a.juz ? `джуз ${a.juz}` : ""].filter(Boolean).join(" · ");
+  return `<article class="ayah" id="ayah-${a.number}" data-a="${a.number}">
+    <div class="ayah-head">
+      <span class="ayah-ref">${n}:${a.number}</span>
+      <span class="ayah-meta">${meta}</span>
+      <div class="ayah-act">
+        <button class="play" data-g="${a.audio}" data-a="${a.number}" title="Слушать аят" aria-label="Слушать аят ${key}">${svg("play")}</button>
+        <button class="rep" data-rep="${a.number}" title="Повторять аят" aria-label="Повторять аят ${key}">${svg("repeat-1")}</button>
+        <button class="bm${on ? " on" : ""}" data-bm="${key}" title="${on ? "Убрать из закладок" : "В закладки"}" aria-pressed="${on}">${svg(on ? "bookmark-check" : "bookmark")}</button>
+        <button class="cp" data-cp="${a.number}" title="Копировать аят" aria-label="Копировать аят ${key}">${svg("copy")}</button>
+        <button class="more" data-more="${a.number}" title="Действия с аятом" aria-label="Действия с аятом ${key}">${svg("ellipsis")}</button>
+      </div>
+    </div>
+    <div class="ar" lang="ar" dir="rtl">${esc(a.arabic)}<span class="ae">${arDigits(a.number)}</span></div>
+    ${a.tr ? `<p class="tr-op">${esc(a.tr)}</p>` : ""}
+    <p class="tr">${a.translation ? esc(a.translation) : `<span class="muted">Перевода этого аята нет в источнике.</span>`}</p>
+    ${a.tafsir ? tafsirHtml(a.tafsir) : ""}
+  </article>`;
+}
+function range(vals, label) {
+  const v = vals.filter(Boolean);
+  if (!v.length) return "";
+  const lo = Math.min(...v), hi = Math.max(...v);
+  return lo === hi ? `${label} ${lo}` : `${label} ${lo}-${hi}`;
+}
+function renderSurah(s) {
+  const n = s.number, bm = bms();
+  $("#surahTitle").textContent = `${n}. ${s.translation}`;
+  document.title = `${s.translation} - Священный Куран`;
+  const meta = [ayahsWord(s.numberOfAyahs), range(s.ayahs.map(a => a.juz), "джуз"), range(s.ayahs.map(a => a.page), "стр.")].filter(Boolean).join(" · ");
+  $("#surahHead").innerHTML = `<div class="sh-ar" lang="ar" dir="rtl">${esc(s.name)}</div>
+    <h1>${esc(s.translation)}</h1><div class="sh-meta">Сура ${n} · ${meta}</div>
+    ${s.bismillah ? `<p class="bism" lang="ar" dir="rtl">${esc(s.bismillah)}</p>` : ""}`;
+  $("#ayahs").innerHTML = s.ayahs.map(a => ayahHtml(n, a, bm)).join("");
+  $("#ayahGrid").innerHTML = s.ayahs.map(a => `<button data-ay="${a.number}" aria-label="Аят ${a.number}">${a.number}</button>`).join("");
+  const prev = n > 1 ? `<button class="prev" data-open="${n - 1}:1"><small>Предыдущая сура</small><b>${n - 1}. ${esc(surahName(n - 1))}</b></button>` : "";
+  const next = n < 114 ? `<button class="next" data-open="${n + 1}:1"><small>Следующая сура</small><b>${n + 1}. ${esc(surahName(n + 1))}</b></button>` : "";
+  $("#surahFoot").innerHTML = prev + next;
+  $("#prevSurahTop").disabled = n <= 1;
+  $("#nextSurahTop").disabled = n >= 114;
+  curAyah = 0;
+  markPlaying();
+}
+function scrollToAyah(a, smooth) {
+  const el = $("#ayah-" + a);
+  if (el) el.scrollIntoView({ behavior: smooth ? "smooth" : "auto", block: "start" });
+}
+function scrollReaderTop() {
+  if (desktop()) $("#readerPane").scrollTop = 0; else window.scrollTo(0, 0);
+}
+function setHash(s, a) {
+  const h = `#${s}:${a}`;
+  if (location.hash !== h) history.replaceState(history.state, "", h);
+}
+
+async function openSurah(n, ayah, opts = {}) {
+  n = +n; ayah = +ayah || 0;
+  if (!(n >= 1 && n <= 114)) return;
+  const tok = ++openToken;
+  const wasReading = document.body.classList.contains("reading");
+  document.body.classList.add("reading");
+  $("#welcome").hidden = true;
+  $("#view-surah").hidden = false;
+  if (!desktop() && !wasReading && opts.push !== false) {
+    history.pushState({ reading: 1 }, "", `#${n}:${ayah || 1}`);
+    pushedReading = true;
+  }
+  let s = surahCache.get(n);
+  if (!s) {
+    if (!state.surah || state.surah.number !== n) {
+      $("#surahTitle").textContent = `${n}. ${surahName(n)}`;
+      $("#ayahs").innerHTML = `<div class="loading">${svg("loader-circle").replace('class="', 'class="spin ')}</div>`;
+      $("#surahHead").innerHTML = ""; $("#ayahGrid").innerHTML = ""; $("#surahFoot").innerHTML = "";
+    }
+    try { s = await j(`/api/surahs/${n}`); }
+    catch (e) {
+      if (tok === openToken) {
+        $("#ayahs").innerHTML = `<p class="empty">Не удалось загрузить суру ${n}. Проверьте соединение с сервером.<br><button class="btn ghost" data-open="${n}:${ayah || 1}" style="margin-top:12px">Повторить</button></p>`;
+      }
+      return;
+    }
+    surahCache.set(n, s);
+  }
+  if (tok !== openToken) return;
+  const same = state.surah && state.surah.number === n && $("#ayahs .ayah");
+  state.surah = s;
+  if (!same) { renderSurah(s); scrollReaderTop(); }
+  markCurrentRow();
+  renderContinue();
+  const a = Math.min(Math.max(ayah, 1), s.numberOfAyahs);
+  if (ayah > 1) scrollToAyah(a, same); else if (same && ayah === 1) scrollReaderTop();
+  ls.set("last", { s: n, a });
+  pushRecent(n, a);
+  setHash(n, a);
+  setCurAyah(a);
+  if (!desktop()) $("#tabs").selectedTab = "read";
+  tgSync();
+}
+function closeReader() {
+  document.body.classList.remove("reading", "chrome-hidden");
+  $("#tabs").selectedTab = curTab;
+  pushedReading = false;
+  if (desktop()) {
+    state.surah = null;
+    $("#view-surah").hidden = true;
+    $("#welcome").hidden = false;
+    markCurrentRow();
+    document.title = "Священный Куран";
+    history.replaceState(null, "", location.pathname + location.search);
+  } else {
+    $("#view-surah").hidden = true;
+    history.replaceState(null, "", location.pathname + location.search);
+  }
+  renderContinue();
+  tgSync();
+}
+
+// Текущий аят при прокрутке: «Продолжить чтение», подсветка в полосе номеров, адрес #s:a
+let curAyah = 0, scrollRaf = 0;
+function setCurAyah(a) {
+  if (a === curAyah) return;
+  curAyah = a;
+  const strip = $("#ayahGrid");
+  strip.querySelectorAll("button.cur").forEach(b => b.classList.remove("cur"));
+  const b = strip.querySelector(`[data-ay="${a}"]`);
+  if (b) {
+    b.classList.add("cur");
+    const br = b.getBoundingClientRect(), sr = strip.getBoundingClientRect();
+    strip.scrollLeft += br.left - sr.left - sr.width / 2 + br.width / 2;
+  }
+  const s = state.surah, ay = s && s.ayahs[a - 1];
+  $("#readCtx").textContent = s ? [`аят ${a}/${s.numberOfAyahs}`, ay && ay.juz ? `джуз ${ay.juz}` : "", ay && ay.page ? `стр. ${ay.page}` : ""].filter(Boolean).join(" · ") : "";
+}
+function onReaderScroll() {
+  if (scrollRaf || !state.surah || $("#view-surah").hidden) return;
+  scrollRaf = requestAnimationFrame(() => {
+    scrollRaf = 0;
+    const bar = $(".readbar").getBoundingClientRect().bottom;
+    const items = $("#ayahs").children;
+    let found = 0;
+    for (const el of items) {
+      if (el.getBoundingClientRect().bottom > bar + 24) { found = +el.dataset.a; break; }
+    }
+    if (!found || found === curAyah) return;
+    setCurAyah(found);
+    ls.set("last", { s: state.surah.number, a: found });
+    pushRecent(state.surah.number, found);
+    setHash(state.surah.number, found);
+  });
+}
+
+// На телефоне при чтении панель вкладок уезжает вниз при прокрутке вниз и возвращается при прокрутке вверх
+let lastScrollY = 0;
+function onChromeScroll() {
+  if (desktop()) return;
+  const y = window.scrollY, d = y - lastScrollY;
+  if (Math.abs(d) < 10) return;
+  lastScrollY = y;
+  setChromeHidden(d > 0 && y > 160 && document.body.classList.contains("reading"));
+}
+function setChromeHidden(v) { document.body.classList.toggle("chrome-hidden", v); }
+
+// ---------- плеер ----------
+function reciter() { return $("#reciterSel").value || "ar.alafasy"; }
+function startPlaylist(surah, idx) {
+  playlist = surah.ayahs; playSurahInfo = { number: surah.number, translation: surah.translation };
+  playAt(idx);
+}
+function playAt(idx) {
+  if (idx < 0 || idx >= playlist.length) return;
+  pi = idx;
+  player.src = L.audioUrl(reciter(), playlist[pi].audio);
+  player.playbackRate = L.speedVal($("#speedSel").value);
+  player.play().catch(e => { if (e && e.name !== "AbortError") toast("Не удалось включить звук. Нажмите ▶ ещё раз."); });
+  markPlaying(true);
+  updateBar();
+}
+function stopPlayer() {
+  player.pause(); player.removeAttribute("src"); player.load();
+  pi = -1; playlist = []; playSurahInfo = null; state.loop = false;
+  markPlaying(); updateBar();
+}
+function markPlaying(scroll) {
+  const a = playlist[pi];
+  const here = a && state.surah && playSurahInfo && playSurahInfo.number === state.surah.number;
+  $$("#ayahs .ayah.playing").forEach(el => { if (!here || +el.dataset.a !== a.number) el.classList.remove("playing"); });
+  $$("#ayahs .rep.on").forEach(el => el.classList.remove("on"));
+  if (!here) return;
+  const el = $("#ayah-" + a.number);
+  if (!el) return;
+  el.classList.add("playing");
+  const rep = el.querySelector(".rep");
+  if (rep) rep.classList.toggle("on", state.loop);
+  if (scroll && ls.get("autoScroll", true)) el.scrollIntoView({ behavior: "smooth", block: "center" });
+}
+function updateBar() {
+  const a = playlist[pi];
+  $("#playerBar").hidden = !a;
+  document.body.classList.toggle("playing", !!a);
+  if (a) $("#nowPlaying").textContent = `${playSurahInfo.number}. ${playSurahInfo.translation} - аят ${a.number}`;
+  $("#ppBtn").innerHTML = svg(player.paused ? "play" : "pause");
+  $("#ppBtn").title = player.paused ? "Играть" : "Пауза";
+  $("#loopBtn").classList.toggle("on", state.loop);
+  $("#loopBtn").setAttribute("aria-pressed", String(state.loop));
+  $("#prevAyah").disabled = pi <= 0;
+  $("#nextAyah").disabled = pi < 0 || pi + 1 >= playlist.length;
+  if ("mediaSession" in navigator && a && window.MediaMetadata) {
+    navigator.mediaSession.metadata = new MediaMetadata({ title: `${playSurahInfo.translation}, аят ${a.number}`,
+      artist: $("#reciterSel").selectedOptions[0]?.textContent || "", album: "Священный Куран" });
+  }
+}
+function setLoop(v) { state.loop = v; updateBar(); markPlaying(); }
+player.addEventListener("play", updateBar);
+player.addEventListener("pause", updateBar);
+player.addEventListener("ended", () => {
+  if (state.loop) { player.currentTime = 0; player.play().catch(() => {}); return; }
+  if (pi + 1 < playlist.length) playAt(pi + 1);
+  else updateBar();
+});
+player.addEventListener("error", () => {
+  if (pi >= 0 && player.getAttribute("src")) toast("Аудио этого чтеца сейчас недоступно. Выберите другого чтеца или проверьте интернет.", 4000);
+});
+player.addEventListener("timeupdate", () => {
+  if (player.duration) $("#prog").value = (player.currentTime / player.duration) * 100;
+  $("#ptime").textContent = L.fmtTime(player.currentTime);
+});
+
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; }
+  catch {
+    const ta = document.createElement("textarea");
+    ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
+    document.body.appendChild(ta); ta.select();
+    const ok = document.execCommand("copy");
+    ta.remove();
+    return ok;
+  }
+}
+
+// ---------- действия с аятом ----------
+function toggleBookmark(key) {
+  const list = L.toggleBm(bms(), key);
+  ls.set("bm", list);
+  const on = list.includes(key);
+  const btn = $(`#ayahs [data-bm="${key}"]`);
+  if (btn) {
+    btn.classList.toggle("on", on);
+    btn.setAttribute("aria-pressed", String(on));
+    btn.title = on ? "Убрать из закладок" : "В закладки";
+    btn.innerHTML = svg(on ? "bookmark-check" : "bookmark");
+  }
+  haptic("light");
+  toast(on ? `Аят ${key} в закладках` : `Аят ${key} убран из закладок`);
+  if (!$("#view-saved").hidden) renderSaved();
+}
+async function copyAyah(s, a) {
+  const ok = await copyText(`${a.arabic}\n\n${a.translation}\n\n- ${s.translation}, ${s.number}:${a.number}`);
+  toast(ok ? `Аят ${s.number}:${a.number} скопирован` : "Не удалось скопировать");
+}
+const ayahLink = (s, a) => TG_BOT ? `https://t.me/${TG_BOT}?startapp=${s}_${a}` : `${location.origin}${location.pathname}#${s}:${a}`;
+async function shareAyah(s, a) {
+  const url = ayahLink(s.number, a.number);
+  if (inTg) {
+    // в Telegram - выбор чата для отправки аята
+    const text = `${s.translation}, ${s.number}:${a.number}\n${a.translation}`;
+    tg.openTelegramLink(`https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text.slice(0, 900))}`);
+    return;
+  }
+  if (navigator.share) {
+    try { await navigator.share({ title: `${s.translation}, ${s.number}:${a.number}`, text: a.translation, url }); }
+    catch (e) { if (e && e.name !== "AbortError") toast("Не удалось поделиться"); }
+    return;
+  }
+  toast(await copyText(url) ? "Ссылка на аят скопирована" : "Не удалось скопировать ссылку");
+}
+function repeatAyah(s, idx) {
+  const isCur = playSurahInfo && playSurahInfo.number === s.number && idx === pi;
+  if (isCur) setLoop(!state.loop);
+  else { state.loop = true; startPlaylist(s, idx); }
+  toast(state.loop ? `Аят ${s.number}:${s.ayahs[idx].number} будет повторяться` : "Повтор выключен");
+}
+// Меню аята как в Ayah и Quran.com: тап по арабскому тексту или «…»
+async function ayahActions(num) {
+  const s = state.surah;
+  const idx = s ? s.ayahs.findIndex(x => x.number === num) : -1;
+  if (idx < 0) return;
+  const a = s.ayahs[idx], key = `${s.number}:${num}`, on = bms().includes(key);
+  await customElements.whenDefined("ion-action-sheet");
+  const sh = document.createElement("ion-action-sheet");
+  sh.header = `${s.translation}, аят ${key}`;
+  sh.buttons = [
+    { text: "Слушать с этого аята", icon: "play-outline", handler: () => { startPlaylist(s, idx); } },
+    { text: state.loop && idx === pi ? "Выключить повтор" : "Повторять аят", icon: "repeat-outline", handler: () => { repeatAyah(s, idx); } },
+    { text: on ? "Убрать из закладок" : "В закладки", icon: on ? "bookmark" : "bookmark-outline", handler: () => { toggleBookmark(key); } },
+    { text: "Копировать текст", icon: "copy-outline", handler: () => { copyAyah(s, a); } },
+    { text: inTg ? "Отправить в чат" : navigator.share ? "Поделиться" : "Копировать ссылку",
+      icon: inTg ? "paper-plane-outline" : navigator.share ? "share-outline" : "link-outline", handler: () => { shareAyah(s, a); } },
+    { text: "Отмена", role: "cancel" }
+  ];
+  sh.addEventListener("ionActionSheetDidDismiss", () => { sh.remove(); tgSync(); });
+  document.body.appendChild(sh);
+  await sh.present();
+  tgSync();
+}
+
+// ---------- введение к тафсиру ----------
+function introHtml(text) {
+  return text.split(/\n\s*\n/).map(block => {
+    const lines = block.split("\n").filter(l => l.trim() !== ">");
+    if (!lines.length) return "";
+    if (lines.every(l => l.startsWith(">"))) return `<blockquote>${lines.map(l => esc(l.replace(/^>\s?/, ""))).join("<br>")}</blockquote>`;
+    const body = lines.map(l => esc(l)).join("<br>").replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>");
+    return /^\[.*\]$/.test(block.trim()) ? `<p class="muted small">${body}</p>` : `<p>${body}</p>`;
+  }).join("");
+}
+function showIntro() {
+  if (!state.intro.length) {
+    j("/api/intro").then(d => { state.intro = d; if (d.length) showIntro(); }).catch(() => toast("Введение не загрузилось."));
+    return;
+  }
+  state.introI = 0;
+  openModal("view-intro");
+  renderIntro();
+}
+function renderIntro() {
+  if (!$("#introNext") || !state.intro.length) return;
+  const s = state.intro[state.introI];
+  $("#introBox").innerHTML = (s.image ? `<img src="${esc(s.image)}" alt="Титульный лист тафсира Ибн Аби Хатима">` : "") +
+    `<h2>${esc(s.title.replace(/^Экран \d+\.\s*/, ""))}</h2>${introHtml(s.text)}`;
+  const ic = $("#introContent");
+  if (ic.scrollToTop) ic.scrollToTop(0);
+  $("#introNext").textContent = L.nextIntroStep(state.introI, state.intro.length) === null ? "Начать чтение" : "Далее";
+  $("#introPrev").hidden = state.introI === 0;
+  $("#introDots").innerHTML = state.intro.map((x, i) => `<i class="${i === state.introI ? "on" : ""}"></i>`).join("");
+}
+
+// ---------- вкладки ----------
+// Вкладки: Чтение | Оглавление (Суры/Джузы/Страницы) | Поиск | Закладки | Настройки (шторка)
+let curTab = "surahs", curSeg = "surahs";
+function showList() {
+  for (const v of ["surahs", "juz", "pages", "search", "saved"]) {
+    $("#view-" + v).hidden = curTab === "surahs" ? v !== curSeg : v !== curTab;
+  }
+  document.body.classList.toggle("tab-surahs", curTab === "surahs");
+}
+function showSeg(v) {
+  curSeg = v;
+  $("#seg").value = v;
+  if (v === "juz") renderJuz();
+  if (v === "pages") renderPages();
+  showList();
+}
+function switchTab(t) {
+  if (t === "settings") { openModal("settings"); return; }
+  if (t === "read") {
+    const p = state.surah ? { s: state.surah.number, a: curAyah || 1 } : (lastPos() || { s: 1, a: 1 });
+    openSurah(p.s, p.a);
+    return;
+  }
+  haptic("select");
+  const again = t === curTab && !document.body.classList.contains("reading");
+  curTab = t;
+  $("#tabs").selectedTab = t;
+  if (!desktop() && document.body.classList.contains("reading")) {
+    document.body.classList.remove("reading");
+    $("#view-surah").hidden = true;
+    if (pushedReading) history.replaceState(null, "", location.pathname + location.search);
+    pushedReading = false;
+  }
+  setChromeHidden(false);
+  showList();
+  if (t === "saved") renderSaved();
+  if (t === "search") renderSearchHints();
+  tgSync();
+  // повторное нажатие на вкладку, как в iOS: наверх списка
+  if (again || !desktop()) { $("#listPane").scrollTop = 0; if (!desktop()) window.scrollTo(0, 0); }
+}
+function focusSearch() {
+  switchTab("search");
+  const s = $("#search");
+  if (s.setFocus) s.setFocus(); else s.focus();
+}
+
+// ---------- запуск ----------
+async function init() {
+  await ionReady;
+  initTelegram();
+  applyTheme();
+  icons();
+  showList();
+  try { state.surahs = await j("/api/surahs"); }
+  catch (e) {
+    $("#surahList").innerHTML = `<p class="empty">Не удалось загрузить список сур. Запустите сервер и обновите страницу.<br><button class="btn ghost" onclick="location.reload()" style="margin-top:12px">Обновить</button></p>`;
+    return;
+  }
+  const FILTERS = [["","Все"],["seven","Семь длинных"],["сотые","Сотые"],["масани","Масани"],
+    ["разделённые","Разделённые"],["длинные_разделённые","Длинные Разделённые"],
+    ["средние_разделённые","Средние Разделённые"],["краткие_разделённые","Краткие Разделённые"]];
+  $("#filters").innerHTML = FILTERS.map(([t, l]) =>
+    `<button data-tag="${t}" class="chip${t === state.tag ? " on" : ""}" aria-pressed="${t === state.tag}">${l}</button>`).join("");
+  renderList();
+
+  j("/api/reciters").then(rec => {
+    $("#reciterSel").innerHTML = rec.map(r => `<option value="${esc(r.id)}">${esc(r.name)}</option>`).join("");
+    $("#reciterSel2").innerHTML = rec.map(r => `<ion-select-option value="${esc(r.id)}">${esc(r.name)}</ion-select-option>`).join("");
+    let saved = ls.get("reciter", "ar.alafasy");
+    if (!rec.some(r => r.id === saved)) saved = rec.some(r => r.id === "ar.alafasy") ? "ar.alafasy" : (rec[0] || {}).id;
+    $("#reciterSel").value = $("#reciterSel2").value = saved || "";
+  }).catch(() => toast("Список чтецов не загрузился, используется Мишари Алафаси."));
+  j("/api/juz").then(d => {
+    state.juz = d; renderJuz();
+    $("#jumpJuz").innerHTML = `<option value="">Выбрать джуз</option>` + d.map(x => `<option value="${x.juz}">Джуз ${x.juz}</option>`).join("");
+    if (state.pages.length) renderPages();
+  }).catch(() => renderJuz());
+  j("/api/pages").then(d => {
+    state.pages = d; renderPages();
+    $("#jumpPage").innerHTML = `<option value="">Выбрать страницу</option>` + d.map(p => `<option value="${p.page}">Стр. ${p.page}</option>`).join("");
+  }).catch(() => renderPages());
+  $("#jumpSurah").innerHTML = state.surahs.map(s => `<option value="${s.number}">${s.number}. ${esc(s.translation)}</option>`).join("");
+
+  // настройки
+  $("#speedSel").value = String(L.speedVal(ls.get("speed", "1")));
+  $("#arFont").value = ls.get("arFont", "quran");
+  $("#arSize").value = Number(ls.get("fontSize", "1"));
+  $("#trSize").value = Number(ls.get("trSize", "1"));
+  $("#showTafsir").checked = ls.get("showTafsir", true);
+  $("#showTr").checked = ls.get("showTr", false);
+  $("#autoScroll").checked = ls.get("autoScroll", true);
+
+  bindEvents();
+
+  if ("serviceWorker" in navigator && location.protocol !== "file:") {
+    navigator.serviceWorker.register(STATIC ? "sw.js?static=1" : "sw.js").catch(() => { /* офлайн-режим недоступен - приложение работает онлайн */ });
+  }
+
+  const hm = location.hash.match(/^#(\d{1,3})(?::(\d{1,3}))?$/);
+  // ссылка t.me/<бот>?startapp=2_255 приходит в Mini App как start_param
+  const sp = inTg && String((tg.initDataUnsafe || {}).start_param || "").match(/^(\d{1,3})(?:_(\d{1,3}))?$/);
+  const last = lastPos();
+  if (sp) openSurah(+sp[1], +sp[2] || 1, { push: false });
+  else if (hm) openSurah(+hm[1], +hm[2] || 1, { push: false });
+  else if (last && desktop()) openSurah(last.s, last.a, { push: false });
+  if (!ls.get("introSeen", false)) showIntro();
+}
+
+function bindEvents() {
+  const reciterChange = e => {
+    $("#reciterSel").value = $("#reciterSel2").value = e.target.value;
+    ls.set("reciter", e.target.value);
+    if (pi >= 0) { const paused = player.paused; playAt(pi); if (paused) player.pause(); }
+  };
+  $("#reciterSel").onchange = reciterChange;
+  $("#reciterSel2").addEventListener("ionChange", reciterChange);
+
+  const search = $("#search");
+  search.addEventListener("ionInput", () => setQuery(search.value || ""));
+  search.addEventListener("ionClear", () => setQuery(""));
+  search.addEventListener("keydown", e => {
+    if (e.key === "Enter") {
+      const q = search.value || "";
+      const ref = L.parseRef(q, state.surahs);
+      const list = L.filterSurahs(state.surahs, "", q);
+      rememberQuery(q);
+      if (ref) openSurah(ref.s, ref.a);
+      else if (list.length === 1) openSurah(list[0].number, 1);
+    } else if (e.key === "Escape" && search.value) {
+      e.stopPropagation(); setQuery("");
+    }
+  });
+  $("#searchHints").onclick = e => { const b = e.target.closest("[data-q]"); if (b) { setQuery(b.dataset.q); rememberQuery(b.dataset.q); } };
+  $("#searchSurahs").onclick = e => { const r = e.target.closest(".surahRow"); if (r) { rememberQuery(state.query); openSurah(+r.dataset.n, 1); } };
+  $("#seg").addEventListener("ionChange", e => showSeg(e.detail.value));
+  $("#filters").onclick = e => {
+    const b = e.target.closest("button"); if (!b) return;
+    $$("#filters button").forEach(x => { x.classList.toggle("on", x === b); x.setAttribute("aria-pressed", String(x === b)); });
+    state.tag = b.dataset.tag; renderList();
+  };
+  $("#surahList").onclick = e => { const r = e.target.closest(".surahRow"); if (r) openSurah(+r.dataset.n, 1); };
+  $("#juzList").onclick = e => {
+    const b = e.target.closest("[data-j]"); if (!b) return;
+    const x = state.juz.find(z => z.juz === +b.dataset.j);
+    if (x) openSurah(x.start[0], x.start[1]);
+  };
+  $("#pagesList").onclick = e => {
+    const b = e.target.closest("[data-p]"); if (!b) return;
+    const p = state.pages.find(z => z.page === +b.dataset.p);
+    if (p) openSurah(p.s, p.a);
+  };
+  $("#savedList").onclick = e => {
+    const rm = e.target.closest("[data-rm]");
+    if (rm) {
+      ls.set("bm", bms().filter(k => k !== rm.dataset.rm)); renderSaved();
+      const btn = $(`#ayahs [data-bm="${rm.dataset.rm}"]`);
+      if (btn) { btn.classList.remove("on"); btn.innerHTML = svg("bookmark"); btn.setAttribute("aria-pressed", "false"); }
+      toast("Закладка удалена");
+      return;
+    }
+    const b = e.target.closest("[data-s]"); if (b) openSurah(+b.dataset.s, +b.dataset.a);
+  };
+  $("#savedList").onkeydown = e => {
+    if ((e.key === "Enter" || e.key === " ") && e.target.matches(".surahRow")) { e.preventDefault(); openSurah(+e.target.dataset.s, +e.target.dataset.a); }
+  };
+  $("#searchRes").onclick = e => { const b = e.target.closest(".resRow"); if (b) { rememberQuery(state.query); openSurah(+b.dataset.s, +b.dataset.a); } };
+  document.addEventListener("click", e => {
+    const o = e.target.closest("[data-open]");
+    if (o) { const [s, a] = o.dataset.open.split(":").map(Number); openSurah(s, a); return; }
+    if (e.target.closest("[data-intro]")) showIntro();
+  });
+
+  $("#backBtn").onclick = () => { if (pushedReading) history.back(); else closeReader(); };
+  window.addEventListener("popstate", e => {
+    if (e.state && e.state.reading) {
+      const hm = location.hash.match(/^#(\d{1,3})(?::(\d{1,3}))?$/);
+      if (hm) openSurah(+hm[1], +hm[2] || 1, { push: false });
+    } else if (document.body.classList.contains("reading") && !desktop()) {
+      pushedReading = false; closeReader();
+    }
+  });
+  $("#ayahGrid").onclick = e => { const b = e.target.closest("[data-ay]"); if (b) { scrollToAyah(+b.dataset.ay, true); setCurAyah(+b.dataset.ay); } };
+  $("#ayahs").onclick = e => {
+    const s = state.surah; if (!s) return;
+    const btn = e.target.closest("button");
+    if (!btn) {
+      // тап по арабскому тексту открывает меню аята (если не выделяли текст)
+      const ar = e.target.closest(".ar");
+      if (ar && !String(window.getSelection() || "").trim()) ayahActions(+ar.closest(".ayah").dataset.a);
+      return;
+    }
+    if (btn.classList.contains("play")) {
+      const idx = s.ayahs.findIndex(a => a.audio === +btn.dataset.g);
+      if (playSurahInfo && playSurahInfo.number === s.number && idx === pi) { player.paused ? player.play() : player.pause(); }
+      else startPlaylist(s, idx);
+    } else if (btn.classList.contains("rep")) {
+      repeatAyah(s, s.ayahs.findIndex(a => a.number === +btn.dataset.rep));
+    } else if (btn.classList.contains("bm")) {
+      toggleBookmark(btn.dataset.bm);
+    } else if (btn.classList.contains("cp")) {
+      copyAyah(s, s.ayahs.find(x => x.number === +btn.dataset.cp));
+    } else if (btn.classList.contains("more")) {
+      ayahActions(+btn.dataset.more);
+    } else if (btn.classList.contains("tf-more")) {
+      const tf = btn.closest(".tf");
+      const open = tf.classList.toggle("clamp") === false;
+      btn.innerHTML = svg(open ? "chevron-up" : "chevron-down") + (open ? "Свернуть" : "Читать полностью");
+      if (!open) tf.scrollIntoView({ block: "nearest" });
+    }
+  };
+  $("#playSurah").onclick = () => { if (state.surah) startPlaylist(state.surah, Math.max(0, (curAyah || 1) - 1)); };
+  $("#stopBtn").onclick = stopPlayer;
+  $("#ppBtn").onclick = () => { if (player.ended) playAt(pi); else if (player.paused) player.play().catch(() => {}); else player.pause(); };
+  $("#loopBtn").onclick = () => setLoop(!state.loop);
+  $("#nextAyah").onclick = () => { if (pi + 1 < playlist.length) playAt(pi + 1); };
+  $("#prevAyah").onclick = () => { if (player.currentTime > 3) player.currentTime = 0; else if (pi > 0) playAt(pi - 1); };
+  $("#speedSel").onchange = e => { player.playbackRate = L.speedVal(e.target.value); ls.set("speed", e.target.value); };
+  $("#prog").oninput = e => { if (player.duration) player.currentTime = e.target.value / 100 * player.duration; };
+  if ("mediaSession" in navigator) {
+    const ms = navigator.mediaSession;
+    ms.setActionHandler("play", () => player.play().catch(() => {}));
+    ms.setActionHandler("pause", () => player.pause());
+    ms.setActionHandler("nexttrack", () => $("#nextAyah").click());
+    ms.setActionHandler("previoustrack", () => $("#prevAyah").click());
+  }
+
+  const switchSurah = d => { if (!state.surah) return; const n = state.surah.number + d; if (n >= 1 && n <= 114) openSurah(n, 1); };
+  $("#prevSurahTop").onclick = () => switchSurah(-1);
+  $("#nextSurahTop").onclick = () => switchSurah(1);
+  window.addEventListener("scroll", onReaderScroll, { passive: true });
+  window.addEventListener("scroll", onChromeScroll, { passive: true });
+  $("#readerPane").addEventListener("scroll", onReaderScroll, { passive: true });
+
+  // свайп влево/вправо по тексту - следующая/предыдущая сура (полоса номеров аятов прокручивается сама)
+  let tx = 0, ty = 0, tt = 0;
+  const vs = $("#view-surah");
+  vs.addEventListener("touchstart", e => { const t = e.touches[0]; tx = t.clientX; ty = t.clientY; tt = Date.now(); }, { passive: true });
+  vs.addEventListener("touchend", e => {
+    const t = e.changedTouches[0], dx = t.clientX - tx, dy = t.clientY - ty;
+    if (Date.now() - tt > 600 || Math.abs(dx) < 90 || Math.abs(dy) > Math.abs(dx) * 0.4) return;
+    if (e.target.closest(".ayahstrip, input, select")) return;
+    switchSurah(dx < 0 ? 1 : -1);
+  }, { passive: true });
+
+  $$("#tabs ion-tab-button").forEach(b => { b.addEventListener("click", () => switchTab(b.dataset.tab)); });
+  $("#titleBtn").onclick = () => openJump();
+
+  $("#themeBtn").onclick = () => { ls.set("dark", !isDark()); applyTheme(); };
+  $("#themeSeg").addEventListener("ionChange", e => { ls.set("dark", e.detail.value === "dark"); applyTheme(); });
+  $("#settingsBtn").onclick = () => openModal("settings");
+  $("#closeSettings").onclick = () => closeModal("settings");
+  $("#searchBtn").onclick = focusSearch;
+  $("#arFont").addEventListener("ionChange", e => { ls.set("arFont", e.detail.value); applyTheme(); });
+  $("#arSize").addEventListener("ionInput", e => setArSize(e.detail.value));
+  $("#trSize").addEventListener("ionInput", e => { ls.set("trSize", String(e.detail.value)); applyTheme(); });
+  $("#showTafsir").addEventListener("ionChange", e => { ls.set("showTafsir", e.detail.checked); applyTheme(); });
+  $("#showTr").addEventListener("ionChange", e => { ls.set("showTr", e.detail.checked); applyTheme(); });
+  $("#autoScroll").addEventListener("ionChange", e => ls.set("autoScroll", e.detail.checked));
+  $("#openIntro").onclick = async () => { await $("#settings").dismiss(); showIntro(); };
+  for (const id of MODALS) {
+    $("#" + id).addEventListener("ionModalDidDismiss", e => { if (e.target.id === id) onModalClosed(id); });
+  }
+  const arNow = () => Number(ls.get("fontSize", "1"));
+  $("#fMinus").onclick = () => setArSize(arNow() - 0.1);
+  $("#fPlus").onclick = () => setArSize(arNow() + 0.1);
+
+  $("#introNext").onclick = () => {
+    const nx = L.nextIntroStep(state.introI, state.intro.length);
+    if (nx === null) closeModal("view-intro"); else { state.introI = nx; renderIntro(); }
+  };
+  $("#introPrev").onclick = () => { if (state.introI > 0) { state.introI--; renderIntro(); } };
+  $("#introSkip").onclick = () => closeModal("view-intro");
+  $("#introClose").onclick = () => closeModal("view-intro");
+
+  const openJump = () => {
+    $("#jumpSurah").value = String(state.surah ? state.surah.number : (lastPos() || { s: 1 }).s);
+    syncJumpMax();
+    $("#jumpN").value = "";
+    $("#jumpJuz").value = ""; $("#jumpPage").value = "";
+    openModal("jumpSheet");
+  };
+  $("#fabJump").onclick = openJump;
+  const syncJumpMax = () => {
+    const s = state.surahs.find(x => x.number === +$("#jumpSurah").value);
+    $("#jumpN").max = s ? s.numberOfAyahs : 286;
+    $("#jumpN").placeholder = s ? `1-${s.numberOfAyahs}` : "1";
+  };
+  $("#jumpSurah").onchange = syncJumpMax;
+  $("#jumpClose").onclick = () => closeModal("jumpSheet");
+  const jumpGo = () => {
+    const s = +$("#jumpSurah").value || (state.surah ? state.surah.number : 1);
+    const sur = state.surahs.find(x => x.number === s);
+    let n = parseInt($("#jumpN").value, 10) || 1;
+    if (sur && n > sur.numberOfAyahs) { toast(`В суре ${s} всего ${ayahsWord(sur.numberOfAyahs)}`); n = sur.numberOfAyahs; }
+    closeModal("jumpSheet");
+    openSurah(s, Math.max(1, n));
+  };
+  $("#jumpGo").onclick = jumpGo;
+  $("#jumpN").onkeydown = e => { if (e.key === "Enter") jumpGo(); };
+  $("#jumpJuz").onchange = e => { const x = state.juz.find(z => z.juz === +e.target.value); if (x) { closeModal("jumpSheet"); openSurah(x.start[0], x.start[1]); } };
+  $("#jumpPage").onchange = e => { const p = state.pages.find(z => z.page === +e.target.value); if (p) { closeModal("jumpSheet"); openSurah(p.s, p.a); } };
+
+  // Escape и тап по фону закрывают шторки силами Ionic
+  document.addEventListener("keydown", e => {
+    const typing = /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName || "");
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); focusSearch(); return; }
+    if (typing || openModalId() || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === "/") { e.preventDefault(); focusSearch(); }
+    else if (e.key === " " && pi >= 0 && !e.target.closest("button")) { e.preventDefault(); $("#ppBtn").click(); }
+    else if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && state.surah && !$("#view-surah").hidden) {
+      e.preventDefault(); switchSurah(e.key === "ArrowRight" ? 1 : -1);
+    }
+  });
+  let wasDesktop = desktop();
+  window.addEventListener("resize", () => {
+    const d = desktop();
+    if (d === wasDesktop) return;
+    wasDesktop = d;
+    if (d && !state.surah) { $("#welcome").hidden = false; $("#view-surah").hidden = true; }
+    if (!d && state.surah && !document.body.classList.contains("reading")) document.body.classList.add("reading");
+    renderContinue();
+  });
+}
+
+init().catch(e => { console.warn("Ошибка запуска", e); toast("Приложение запустилось с ошибкой. Обновите страницу."); });

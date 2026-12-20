@@ -1,0 +1,85 @@
+// Чистые функции логики (браузер + тесты node --test)
+// Ключ сравнения: без регистра, ё=е, без дефисов/пробелов/апострофов («аль бакара» = «Аль-Бакара»)
+function norm(s) { return String(s || "").toLowerCase().replace(/ё/g, "е").replace(/[\s\-‐–—'’ʼ`]/g, ""); }
+function filterSurahs(surahs, tag, query) {
+  let list = surahs;
+  if (tag) list = list.filter(s => s.tags.includes(tag));
+  const q = String(query || "").trim();
+  if (q) {
+    const n = norm(q);
+    list = list.filter(s => String(s.number) === q || norm(s.translation).includes(n) || norm(s.name).includes(n));
+  }
+  return list;
+}
+function audioUrl(reciterId, globalAyah) {
+  return `https://cdn.islamic.network/quran/audio/128/${reciterId}/${globalAyah}.mp3`;
+}
+function nextIntroStep(i, total) { return i + 1 < total ? i + 1 : null; }
+// Закладки: ключ аята "s:a", добавка/убавка из списка
+function toggleBm(list, key) {
+  const i = list.indexOf(key);
+  if (i >= 0) list.splice(i, 1); else list.push(key);
+  return list;
+}
+// Скорость воспроизведения: значение из select, по умолчанию 1
+function speedVal(v) { const x = parseFloat(v); return x > 0 ? x : 1; }
+// Сниппет поиска: подсветка совпадения тегами <b> (без учёта регистра и ё)
+function snippetHtml(snippet, q) {
+  const esc = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const fold = s => s.toLowerCase().replace(/ё/g, "е");
+  const i = fold(snippet).indexOf(fold(q));
+  if (!q || i < 0) return esc(snippet);
+  return esc(snippet.slice(0, i)) + "<b>" + esc(snippet.slice(i, i + q.length)) + "</b>" + esc(snippet.slice(i + q.length));
+}
+// «2:255», «2 255», «2.255» -> {s, a}; проверка границ по списку сур
+function parseRef(text, surahs) {
+  const m = String(text || "").trim().match(/^(\d{1,3})\s*[:. ]\s*(\d{1,3})$/);
+  if (!m) return null;
+  const s = +m[1], a = +m[2];
+  const sur = (surahs || []).find(x => x.number === s);
+  if (!sur || a < 1 || a > sur.numberOfAyahs) return null;
+  return { s, a };
+}
+// 1 аят, 2 аята, 5 аятов
+function plural(n, one, few, many) {
+  const m10 = n % 10, m100 = n % 100;
+  if (m10 === 1 && m100 !== 11) return one;
+  if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return few;
+  return many;
+}
+function fmtTime(sec) {
+  if (!isFinite(sec) || sec < 0) sec = 0;
+  const m = Math.floor(sec / 60), s = Math.floor(sec % 60);
+  return m + ":" + String(s).padStart(2, "0");
+}
+// Поиск без сервера (статическая версия, GitHub Pages): то же, что /api/search в backend/server.py.
+// rows: [[сура, аят, перевод, тафсир], ...]
+const foldText = s => String(s || "").toLowerCase().replace(/ё/g, "е");
+function snippetOf(src, ql, qlen) {
+  const i = foldText(src).indexOf(ql);
+  if (i < 0) return [src.slice(0, 150).trim(), false, false];
+  let s = Math.max(0, i - 60);
+  if (s > 0) { const sp = src.lastIndexOf(" ", s - 1); if (sp >= 0 && s - sp < 20) s = sp + 1; }
+  let e = Math.min(src.length, i + qlen + 90);
+  const sp = src.indexOf(" ", e);
+  if (sp >= 0 && sp - e < 20) e = sp;
+  return [src.slice(s, e).trim(), s > 0, e < src.length];
+}
+function searchRows(rows, query, limit = 50) {
+  const q = String(query || "").replace(/\s+/g, " ").trim();
+  if (q.length < 2) return { query: q, total: 0, results: [] };
+  const ql = foldText(q), results = [];
+  let total = 0;
+  for (const [s, a, tr, tf] of rows) {
+    const inTr = foldText(tr).includes(ql);
+    if (!inTr && !foldText(tf).includes(ql)) continue;
+    total++;
+    if (results.length >= limit) continue;
+    const [snippet, cutLeft, cutRight] = snippetOf(inTr ? tr : tf, ql, q.length);
+    results.push({ surah: s, ayah: a, in: inTr ? "translation" : "tafsir", snippet, cutLeft, cutRight });
+  }
+  return { query: q, total, results };
+}
+const QuranLogic = { norm, filterSurahs, audioUrl, nextIntroStep, toggleBm, speedVal, snippetHtml, parseRef, plural, fmtTime, searchRows };
+if (typeof window !== "undefined") window.QuranLogic = QuranLogic;
+if (typeof module !== "undefined") module.exports = QuranLogic;
