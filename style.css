@@ -295,7 +295,8 @@ ion-toggle { --track-background-checked: #0070f3; --handle-background-checked: #
 .sheet-body { display: flex; flex-direction: column; gap: 14px; padding: 18px 18px calc(24px + env(safe-area-inset-bottom)); }
 .intro-modal { --background: var(--surface); }
 @media (min-width: 768px) { .intro-modal { --width: 720px; --height: min(86vh, 860px); } }
-#introContent { --background: var(--surface); }
+#introContent { --background: var(--surface); --padding-start: 24px; --padding-end: 24px; --padding-top: 18px; --padding-bottom: 28px; }
+@media (max-width: 560px) { #introContent { --padding-start: 18px; --padding-end: 18px; } }
 #introDots { padding-left: 16px; }
 .intro-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; background: var(--surface);
   padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
@@ -374,6 +375,20 @@ body.playing #view-surah, body.playing .listpane { padding-bottom: calc(var(--ta
   background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 12px; font-size: 14px; box-shadow: var(--shadow);
   max-width: calc(100vw - 32px); animation: up .2s ease-out; }
 body.playing .toast { bottom: calc(var(--tabbar, 0px) + 150px); }
+
+/* ---------- кнопка «Наверх» в чтении ---------- */
+.totop { position: fixed; right: 16px; bottom: calc(var(--tabbar, 0px) + 16px + env(safe-area-inset-bottom)); z-index: 39;
+  width: 44px; height: 44px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+  background: var(--glass); color: var(--text); border: 1px solid var(--line); box-shadow: var(--shadow);
+  -webkit-backdrop-filter: blur(18px) saturate(160%); backdrop-filter: blur(18px) saturate(160%);
+  transition: bottom .25s ease, opacity .2s ease; animation: up .2s ease-out; }
+.totop[hidden] { display: none; }
+.totop:hover { background: var(--hover); }
+.totop:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.totop svg.lucide { width: 20px; height: 20px; }
+body.chrome-hidden .totop { bottom: calc(16px + env(safe-area-inset-bottom)); }
+body.playing .totop { bottom: calc(var(--tabbar, 0px) + 140px + env(safe-area-inset-bottom)); }
+body.playing.chrome-hidden .totop { bottom: calc(140px + env(safe-area-inset-bottom)); }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }

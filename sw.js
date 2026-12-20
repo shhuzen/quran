@@ -2,12 +2,14 @@
 // Шрифты Google: сначала кэш. Аудио чтецов не кэшируется (большие файлы, Range-запросы).
 // Пути относительные: сайт работает и в корне домена, и в подпапке (GitHub Pages: /quran/).
 // sw.js?static=1 - статическая версия, где API лежит файлами api/*.json.
-const VERSION = "q23";
+// Имена кэшей с префиксом "quran-": на shhuzen.github.io Cache Storage общий с другими сайтами,
+// при обновлении удаляются только старые кэши Курана.
+const VERSION = "quran-25";
 const STATIC = new URL(location.href).searchParams.has("static");
 const API = ["surahs", "juz", "pages", "reciters", "intro"].map(n => STATIC ? `api/${n}.json` : `api/${n}`);
-const SHELL = ["./", "index.html", "style.css?v=23", "app.js?v=23", "logic.js?v=23", "lucide.min.js?v=3",
+const SHELL = ["./", "index.html", "style.css?v=25", "app.js?v=25", "logic.js?v=25", "lucide.min.js?v=3",
   "vendor/ionic/dist/ionic.esm.js", "vendor/ionic/css/core.css", "vendor/telegram-web-app.js",
-  "manifest.webmanifest", "icon.svg?v=2", ...API];
+  "manifest.webmanifest", "icon.svg?v=3", ...API];
 const VENDOR = new URL("vendor/", location.href).pathname;
 
 self.addEventListener("install", e => {
@@ -15,7 +17,7 @@ self.addEventListener("install", e => {
 });
 self.addEventListener("activate", e => {
   e.waitUntil(caches.keys()
-    .then(ks => Promise.all(ks.filter(k => k !== VERSION).map(k => caches.delete(k))))
+    .then(ks => Promise.all(ks.filter(k => k !== VERSION && /^(quran-\d+|q\d+)$/.test(k)).map(k => caches.delete(k))))
     .then(() => self.clients.claim()));
 });
 

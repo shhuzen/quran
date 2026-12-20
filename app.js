@@ -24,9 +24,20 @@ function svg(name) {
   return (iconCache[name] = html);
 }
 
+// Ключи с префиксом "quran:": на shhuzen.github.io localStorage общий с другими сайтами (anyworker-status)
+const LS_PREFIX = "quran:";
+const LS_KEYS = ["arFont", "autoScroll", "bm", "dark", "fontSize", "introSeen", "last", "recent", "recentQ", "reciter", "showTafsir", "showTr", "speed", "trSize"];
+try {
+  // перенос настроек и закладок из версий до 2.3 (ключи без префикса)
+  for (const k of LS_KEYS) {
+    const old = localStorage.getItem(k);
+    if (old !== null && localStorage.getItem(LS_PREFIX + k) === null) localStorage.setItem(LS_PREFIX + k, old);
+    if (old !== null) localStorage.removeItem(k);
+  }
+} catch { /* localStorage недоступен */ }
 const ls = {
-  get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch { return d; } },
-  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* приватный режим: настройки живут до перезагрузки */ } }
+  get(k, d) { try { const v = JSON.parse(localStorage.getItem(LS_PREFIX + k)); return v ?? d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(LS_PREFIX + k, JSON.stringify(v)); } catch { /* приватный режим: настройки живут до перезагрузки */ } }
 };
 const bms = () => ls.get("bm", []);
 
@@ -378,6 +389,7 @@ async function openSurah(n, ayah, opts = {}) {
   n = +n; ayah = +ayah || 0;
   if (!(n >= 1 && n <= 114)) return;
   const tok = ++openToken;
+  $("#toTop").hidden = true;
   const wasReading = document.body.classList.contains("reading");
   document.body.classList.add("reading");
   $("#welcome").hidden = true;
@@ -423,13 +435,13 @@ function closeReader() {
   pushedReading = false;
   if (desktop()) {
     state.surah = null;
-    $("#view-surah").hidden = true;
+    $("#view-surah").hidden = true; $("#toTop").hidden = true;
     $("#welcome").hidden = false;
     markCurrentRow();
     document.title = "Священный Куран";
     history.replaceState(null, "", location.pathname + location.search);
   } else {
-    $("#view-surah").hidden = true;
+    $("#view-surah").hidden = true; $("#toTop").hidden = true;
     history.replaceState(null, "", location.pathname + location.search);
   }
   renderContinue();
@@ -462,6 +474,7 @@ function onReaderScroll() {
     for (const el of items) {
       if (el.getBoundingClientRect().bottom > bar + 24) { found = +el.dataset.a; break; }
     }
+    $("#toTop").hidden = !(found > 3);
     if (!found || found === curAyah) return;
     setCurAyah(found);
     ls.set("last", { s: state.surah.number, a: found });
@@ -643,11 +656,12 @@ function showIntro() {
   openModal("view-intro");
   renderIntro();
 }
+const introTitle = s => s.title.replace(/^Экран \d+\.\s*/, "");
 function renderIntro() {
   if (!$("#introNext") || !state.intro.length) return;
   const s = state.intro[state.introI];
   $("#introBox").innerHTML = (s.image ? `<img src="${esc(s.image)}" alt="Титульный лист тафсира Ибн Аби Хатима">` : "") +
-    `<h2>${esc(s.title.replace(/^Экран \d+\.\s*/, ""))}</h2>${introHtml(s.text)}`;
+    `<h2>${esc(introTitle(s))}</h2>${introHtml(L.introBody(introTitle(s), s.text))}`;
   const ic = $("#introContent");
   if (ic.scrollToTop) ic.scrollToTop(0);
   $("#introNext").textContent = L.nextIntroStep(state.introI, state.intro.length) === null ? "Начать чтение" : "Далее";
@@ -684,7 +698,7 @@ function switchTab(t) {
   $("#tabs").selectedTab = t;
   if (!desktop() && document.body.classList.contains("reading")) {
     document.body.classList.remove("reading");
-    $("#view-surah").hidden = true;
+    $("#view-surah").hidden = true; $("#toTop").hidden = true;
     if (pushedReading) history.replaceState(null, "", location.pathname + location.search);
     pushedReading = false;
   }
@@ -938,6 +952,12 @@ function bindEvents() {
     openModal("jumpSheet");
   };
   $("#fabJump").onclick = openJump;
+  $("#toTop").onclick = () => {
+    haptic("light");
+    const smooth = matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+    if (desktop()) $("#readerPane").scrollTo({ top: 0, behavior: smooth }); else window.scrollTo({ top: 0, behavior: smooth });
+    setChromeHidden(false);
+  };
   const syncJumpMax = () => {
     const s = state.surahs.find(x => x.number === +$("#jumpSurah").value);
     $("#jumpN").max = s ? s.numberOfAyahs : 286;
@@ -974,7 +994,7 @@ function bindEvents() {
     const d = desktop();
     if (d === wasDesktop) return;
     wasDesktop = d;
-    if (d && !state.surah) { $("#welcome").hidden = false; $("#view-surah").hidden = true; }
+    if (d && !state.surah) { $("#welcome").hidden = false; $("#view-surah").hidden = true; $("#toTop").hidden = true; }
     if (!d && state.surah && !document.body.classList.contains("reading")) document.body.classList.add("reading");
     renderContinue();
   });

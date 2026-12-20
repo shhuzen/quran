@@ -7,13 +7,13 @@
 <title>Священный Куран</title>
 <meta name="description" content="Священный Куран: арабский текст, смысловой перевод и тафсир Ибн Аби Хатима, чтецы, закладки, поиск.">
 <meta name="theme-color" content="#000000">
-<link rel="icon" href="icon.svg?v=2" type="image/svg+xml">
-<link rel="apple-touch-icon" href="icon.svg?v=2">
+<link rel="icon" href="icon.svg?v=3" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg?v=3">
 <link rel="manifest" href="manifest.webmanifest">
 <script>
 (function () {
   var v = null;
-  try { v = JSON.parse(localStorage.getItem("dark")); } catch (e) { v = null; }
+  try { v = JSON.parse(localStorage.getItem("quran:dark") || localStorage.getItem("dark")); } catch (e) { v = null; }
   if (v === null) v = !window.matchMedia || !window.matchMedia("(prefers-color-scheme: light)").matches;
   document.documentElement.classList.toggle("dark", v);
 })();
@@ -25,7 +25,7 @@
 <script type="module" src="vendor/ionic/dist/ionic.esm.js"></script>
 <script nomodule src="vendor/ionic/dist/ionic.js"></script>
 <link rel="stylesheet" href="vendor/ionic/css/core.css">
-<link rel="stylesheet" href="style.css?v=23">
+<link rel="stylesheet" href="style.css?v=25">
 </head>
 <body>
 <a class="skip" href="#readerPane">К тексту</a>
@@ -33,7 +33,7 @@
 <header class="topbar">
   <div class="topbar-in">
     <a class="brand" href="./" aria-label="Священный Куран - на главную">
-      <img src="icon.svg?v=2" alt="" width="34" height="34">
+      <img src="icon.svg?v=3" alt="" width="34" height="34">
       <span>Священный Куран</span>
     </a>
     <div class="top-actions">
@@ -101,6 +101,7 @@
   </aside>
 
   <main id="readerPane" class="readerpane" tabindex="-1">
+    <button id="toTop" class="totop" title="К началу суры" aria-label="К началу суры" hidden><i data-lucide="arrow-up"></i></button>
     <section id="welcome" class="welcome">
       <div class="welcome-in">
         <p class="welcome-ar" lang="ar" dir="rtl">بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ</p>
@@ -258,7 +259,7 @@
 
 <script src="lucide.min.js?v=3"></script>
 <script>window.QURAN_STATIC = true;</script>
-<script src="logic.js?v=23"></script>
-<script src="app.js?v=23"></script>
+<script src="logic.js?v=25"></script>
+<script src="app.js?v=25"></script>
 </body>
 </html>

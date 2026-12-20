@@ -80,6 +80,15 @@ function searchRows(rows, query, limit = 50) {
   }
   return { query: q, total, results };
 }
-const QuranLogic = { norm, filterSurahs, audioUrl, nextIntroStep, toggleBm, speedVal, snippetHtml, parseRef, plural, fmtTime, searchRows };
+// Текст экрана введения: убрать первую строку, если она повторяет заголовок экрана
+// («Запрет толковать Куран от себя.», «Примечание переводчика:»), и линии-разделители «---»
+function introBody(title, text) {
+  const key = s => String(s || "").replace(/\*\*/g, "").replace(/[\s.:;!]+$/g, "").replace(/\s+/g, " ").trim().toLowerCase().replace(/ё/g, "е");
+  const lines = String(text || "").split("\n").filter(l => !/^\s*([-_*])\1{2,}\s*$/.test(l));
+  const first = lines.findIndex(l => l.trim());
+  if (first >= 0 && key(lines[first]) === key(title)) lines.splice(first, 1);
+  return lines.join("\n").replace(/^\s*\n+/, "").replace(/\n+\s*$/, "");
+}
+const QuranLogic = { norm, filterSurahs, audioUrl, nextIntroStep, toggleBm, speedVal, snippetHtml, parseRef, plural, fmtTime, searchRows, introBody };
 if (typeof window !== "undefined") window.QuranLogic = QuranLogic;
 if (typeof module !== "undefined") module.exports = QuranLogic;
