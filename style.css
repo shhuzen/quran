@@ -127,7 +127,9 @@ html.dark #seg ion-segment-button { --indicator-color: #262626; }
   body.reading .readerpane { display: block; }
   body.reading .listpane, body.reading .topbar { display: none; }
   #welcome { display: none; }
-  .listpane { padding-bottom: calc(var(--tabbar) + 40px); }
+  /* короткие «Поиск» и «Закладки» не ниже экрана: иначе iOS Safari при переходе с длинного «Оглавления»
+     выдвигает свою нижнюю панель, и наша панель вкладок прыгает вверх-вниз (lvh - высота при скрытой панели Safari) */
+  .listpane { padding-bottom: calc(var(--tabbar) + 40px); min-height: 100vh; min-height: 100lvh; }
   #view-surah { padding-bottom: calc(var(--tabbar) + 60px); }
   /* body - чтобы перебить общие правила .playerbar/.toast ниже по файлу */
   body .playerbar { bottom: var(--tabbar); transition: bottom .25s ease; padding-bottom: 10px; }
