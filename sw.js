@@ -4,10 +4,10 @@
 // sw.js?static=1 - статическая версия, где API лежит файлами api/*.json.
 // Имена кэшей с префиксом "quran-": на shhuzen.github.io Cache Storage общий с другими сайтами,
 // при обновлении удаляются только старые кэши Курана.
-const VERSION = "quran-38";
+const VERSION = "quran-39";
 const STATIC = new URL(location.href).searchParams.has("static");
 const API = ["surahs", "juz", "pages", "reciters", "intro"].map(n => STATIC ? `api/${n}.json` : `api/${n}`);
-const SHELL = ["./", "index.html", "style.css?v=38", "app.js?v=38", "logic.js?v=38", "lucide.min.js?v=3",
+const SHELL = ["./", "index.html", "style.css?v=39", "app.js?v=39", "logic.js?v=39", "lucide.min.js?v=3",
   "vendor/ionic/dist/ionic.esm.js", "vendor/ionic/css/core.css", "vendor/telegram-web-app.js",
   "manifest.webmanifest", "icon.svg?v=3", "icons/icon-192.png", "icons/icon-512.png", ...API];
 const VENDOR = new URL("vendor/", location.href).pathname;
