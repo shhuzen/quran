@@ -471,11 +471,18 @@ async function doSearch(q) {
 }
 
 // ---------- чтение суры ----------
-function markTf(t) {
+function markTfPart(t) {
   return esc(t)
     .replace(/\{([^{}]+)\}/g, `<span class="q">{$1}</span>`)
-    .replace(/«[^«»]+»/g, m => `<span class="quote">${m}</span>`)
     .replace(/\((Тафсир[^()]*|[^()]*\d[^()]*)\)/g, `<span class="src">($1)</span>`);
+}
+function markTf(t) {
+  let html = "", at = 0;
+  for (const [a, b] of L.quoteRanges(t)) {
+    html += markTfPart(t.slice(at, a)) + `<span class="quote">${markTfPart(t.slice(a, b + 1))}</span>`;
+    at = b + 1;
+  }
+  return html + markTfPart(t.slice(at));
 }
 function tafsirHtml(t) {
   const paras = t.split(/\n+|(?=Слово (?:Его|Всевышнего|Аллаха)[^:]{0,25}:)/).map(x => x.trim()).filter(Boolean);

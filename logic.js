@@ -105,6 +105,33 @@ function introBody(title, text) {
   if (first >= 0 && key(lines[first]) === key(title)) lines.splice(first, 1);
   return lines.join("\n").replace(/^\s*\n+/, "").replace(/\n+\s*$/, "");
 }
-const QuranLogic = { norm, filterSurahs, audioUrl, reciterId, nextIntroStep, toggleBm, speedVal, snippetHtml, parseRef, plural, fmtTime, searchRows, introBody };
+// Цитаты (прямая речь) в тафсире: «...» и "..." с вложенностью. Возвращает внешние пары [начало, конец] включительно.
+// Прямая кавычка открывает после начала/пробела/скобки/двоеточия перед буквой, закрывает после буквы/знака перед
+// пробелом/знаком/концом; непарные кавычки пропускаются, чтобы цвет не растекался до конца абзаца.
+function quoteRanges(t) {
+  const stack = [], pairs = [];
+  for (let i = 0; i < t.length; i++) {
+    const c = t[i];
+    let kind = null;
+    if (c === "«") kind = "open";
+    else if (c === "»") kind = "close";
+    else if (c === '"') {
+      const p = i ? t[i - 1] : "", n = t[i + 1] || "";
+      if ((!p || /[\s(«:\[{\-–]/.test(p)) && n && !/\s/.test(n)) kind = "open";
+      else if (p && !/\s/.test(p) && (!n || /[\s.,;:!?)»…\-–]/.test(n))) kind = "close";
+    }
+    if (kind === "open") stack.push({ i, ch: c === "«" ? "»" : '"' });
+    else if (kind === "close") {
+      let k = stack.length - 1;
+      while (k >= 0 && stack[k].ch !== c) k--;
+      if (k >= 0) { pairs.push([stack[k].i, i]); stack.length = k; }
+    }
+  }
+  pairs.sort((a, b) => a[0] - b[0] || b[1] - a[1]);
+  const out = [];
+  for (const p of pairs) if (!out.length || p[0] > out[out.length - 1][1]) out.push(p);
+  return out;
+}
+const QuranLogic = { norm, filterSurahs, audioUrl, reciterId, nextIntroStep, toggleBm, speedVal, snippetHtml, parseRef, plural, fmtTime, searchRows, introBody, quoteRanges };
 if (typeof window !== "undefined") window.QuranLogic = QuranLogic;
 if (typeof module !== "undefined") module.exports = QuranLogic;
