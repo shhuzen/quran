@@ -77,6 +77,7 @@ const tg = window.Telegram && window.Telegram.WebApp;
 const inTg = !!(tg && tg.initData);
 // Имя бота для ссылок «открыть аят в Telegram» (t.me/<бот>?startapp=2_255); пусто - ссылка на сайт
 const TG_BOT = "";
+const shareLabel = inTg ? "Отправить в чат" : navigator.share ? "Поделиться" : "Копировать ссылку";
 const haptic = kind => { if (inTg && tg.HapticFeedback) kind === "select" ? tg.HapticFeedback.selectionChanged() : tg.HapticFeedback.impactOccurred(kind); };
 function tgSync() {
   if (!inTg) return;
@@ -238,12 +239,36 @@ function isDark() {
   if (v !== null) return !!v;
   return inTg ? tg.colorScheme === "dark" : !window.matchMedia("(prefers-color-scheme: light)").matches;
 }
+// Шрифты арабского текста: у всех есть все 68 знаков нашего текста Усмани (tools/check_ar_fonts.py).
+// Amiri и Amiri Quran подключены в index.html, остальные грузятся только при выборе.
+const AR_FONTS = [
+  { id: "quran", name: "Amiri Quran", family: "Amiri Quran" },
+  { id: "hafs", name: "Мусхаф Медины (KFGQPC Hafs)", family: "KFGQPC Hafs", local: true },
+  { id: "amiri", name: "Amiri", family: "Amiri" },
+  { id: "scheherazade", name: "Scheherazade New", family: "Scheherazade New", google: "Scheherazade+New:wght@400;700" },
+  { id: "naskh", name: "Noto Naskh Arabic", family: "Noto Naskh Arabic", google: "Noto+Naskh+Arabic:wght@400;600" },
+  { id: "lateef", name: "Lateef", family: "Lateef", google: "Lateef:wght@400;600", scale: 1.3 },
+  { id: "harmattan", name: "Harmattan", family: "Harmattan", google: "Harmattan:wght@400;600", scale: 1.12 },
+  { id: "kufi", name: "Noto Kufi Arabic (куфи)", family: "Noto Kufi Arabic", google: "Noto+Kufi+Arabic:wght@400;600", scale: 0.86 },
+];
+function loadArFont(id) {
+  const f = AR_FONTS.find(x => x.id === id) || AR_FONTS[0];
+  if (f.google && !document.getElementById("gf-" + f.id)) {
+    const l = document.createElement("link");
+    l.id = "gf-" + f.id; l.rel = "stylesheet";
+    l.href = `https://fonts.googleapis.com/css2?family=${f.google}&display=swap`;
+    document.head.appendChild(l);
+  }
+  return f;
+}
 function applyTheme() {
   const dark = isDark(), root = document.documentElement;
   root.classList.toggle("dark", dark);
   root.style.setProperty("--ar", ls.get("fontSize", "1"));
   root.style.setProperty("--tr", ls.get("trSize", "1"));
-  root.style.setProperty("--arfont", ls.get("arFont", "quran") === "amiri" ? "Amiri" : "Amiri Quran");
+  const arf = loadArFont(ls.get("arFont", "quran"));
+  root.style.setProperty("--arfont", `"${arf.family}"`);
+  root.style.setProperty("--arscale", String(arf.scale || 1));
   document.body.classList.toggle("show-tf", ls.get("showTafsir", true));
   document.body.classList.toggle("show-tr", ls.get("showTr", false));
   $('meta[name="theme-color"]').setAttribute("content", dark ? "#000000" : "#ffffff");
@@ -473,6 +498,7 @@ function ayahHtml(n, a, bm) {
         <button class="rep" data-rep="${a.number}" title="Повторять аят" aria-label="Повторять аят ${key}">${svg("repeat-1")}</button>
         <button class="bm${on ? " on" : ""}" data-bm="${key}" title="${on ? "Убрать из закладок" : "В закладки"}" aria-pressed="${on}">${svg(on ? "bookmark-check" : "bookmark")}</button>
         <button class="cp" data-cp="${a.number}" title="Копировать аят" aria-label="Копировать аят ${key}">${svg("copy")}</button>
+        <button class="sh" data-sh="${a.number}" title="${shareLabel}" aria-label="${shareLabel} ${key}">${svg(inTg ? "send" : "share-2")}</button>
         <button class="more" data-more="${a.number}" title="Действия с аятом" aria-label="Действия с аятом ${key}">${svg("ellipsis")}</button>
       </div>
     </div>
@@ -769,7 +795,7 @@ async function ayahActions(num) {
     { text: state.loop && idx === pi ? "Выключить повтор" : "Повторять аят", icon: "repeat-outline", handler: () => { repeatAyah(s, idx); } },
     { text: on ? "Убрать из закладок" : "В закладки", icon: on ? "bookmark" : "bookmark-outline", handler: () => { toggleBookmark(key); } },
     { text: "Копировать текст", icon: "copy-outline", handler: () => { copyAyah(s, a); } },
-    { text: inTg ? "Отправить в чат" : navigator.share ? "Поделиться" : "Копировать ссылку",
+    { text: shareLabel,
       icon: inTg ? "paper-plane-outline" : navigator.share ? "share-outline" : "link-outline", handler: () => { shareAyah(s, a); } },
     { text: "Отмена", role: "cancel" }
   ];
@@ -898,7 +924,8 @@ async function init() {
 
   // настройки
   $("#speedSel").value = String(L.speedVal(ls.get("speed", "1")));
-  $("#arFont").value = ls.get("arFont", "quran");
+  $("#arFont").innerHTML = AR_FONTS.map(f => `<ion-select-option value="${f.id}">${esc(f.name)}</ion-select-option>`).join("");
+  $("#arFont").value = (AR_FONTS.find(f => f.id === ls.get("arFont", "quran")) || AR_FONTS[0]).id;
   $("#arSize").value = Number(ls.get("fontSize", "1"));
   $("#trSize").value = Number(ls.get("trSize", "1"));
   $("#showTafsir").checked = ls.get("showTafsir", true);
@@ -1025,6 +1052,8 @@ function bindEvents() {
       toggleBookmark(btn.dataset.bm);
     } else if (btn.classList.contains("cp")) {
       copyAyah(s, s.ayahs.find(x => x.number === +btn.dataset.cp));
+    } else if (btn.classList.contains("sh")) {
+      shareAyah(s, s.ayahs.find(x => x.number === +btn.dataset.sh));
     } else if (btn.classList.contains("more")) {
       ayahActions(+btn.dataset.more);
     } else if (btn.classList.contains("tf-more")) {
