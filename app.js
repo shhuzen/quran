@@ -41,7 +41,7 @@ const ls = {
 };
 const bms = () => ls.get("bm", []);
 
-const state = { surahs: [], tag: "", query: "", surah: null, intro: [], introI: 0, juz: [], pages: [], loop: false };
+const state = { surahs: [], tag: "", query: "", surah: null, intro: [], introI: 0, juz: [], pages: [], loop: false, savedFilter: "all" };
 const surahCache = new Map();
 const player = $("#player");
 let playlist = [], pi = -1, playSurahInfo = null;
@@ -404,16 +404,153 @@ function renderPages() {
   }
   $("#pagesList").innerHTML = html || `<p class="empty">Список страниц не загрузился.</p>`;
 }
+// ---------- закладки по папкам и заметки ----------
+const folders = () => { const f = ls.get("folders", null); return Array.isArray(f) ? f : L.DEFAULT_FOLDERS; };
+const folderOf = () => ls.get("bmFolder", {});
+const notesAll = () => ls.get("notes", {});
+const folderById = id => folders().find(f => f.id === id);
+const noteOf = key => (notesAll()[key] || {}).t || "";
 function renderSaved() {
-  const list = bms().map(k => k.split(":").map(Number)).filter(([s, a]) => s && a)
-    .sort((x, y) => x[0] - y[0] || x[1] - y[1]);
-  $("#savedList").innerHTML = list.length ? list.map(([s, a]) => `
-    <div class="surahRow" role="button" tabindex="0" data-s="${s}" data-a="${a}">
-      <span class="badge">${s}</span>
-      <span class="names"><b>${esc(surahName(s))}</b><span>аят ${a}</span></span>
-      <button class="ibtn rm" data-rm="${s}:${a}" title="Убрать из закладок" aria-label="Убрать из закладок">${svg("trash-2")}</button>
-    </div>`).join("")
-    : `<p class="empty">Закладок пока нет. Нажмите ${svg("bookmark")} у аята, чтобы сохранить его здесь.</p>`;
+  const fs = folders(), fo = folderOf(), notes = notesAll(), bm = bms();
+  if (!["all", "notes", "none"].includes(state.savedFilter) && !folderById(state.savedFilter)) state.savedFilter = "all";
+  const f = state.savedFilter;
+  const count = id => L.savedRows(bm, fo, notes, fs, id).length;
+  const chip = (id, label, extra = "") => `<button class="chip${f === id ? " on" : ""}" data-filter="${esc(id)}" aria-pressed="${f === id}">${extra}${esc(label)} <small>${count(id)}</small></button>`;
+  $("#savedChips").innerHTML = chip("all", "Все") + fs.map(x => chip(x.id, x.name, `<i class="fdot c-${x.color}"></i>`)).join("")
+    + chip("notes", "Заметки") + (count("none") ? chip("none", "Без папки") : "")
+    + `<button class="chip add" data-newfolder title="Новая папка">${svg("folder-plus")}Папка</button>`;
+  const cur = folderById(f);
+  $("#savedTools").innerHTML = cur ? `<button class="linkbtn" data-renfolder="${esc(cur.id)}">${svg("pencil")}Переименовать</button>
+    <button class="linkbtn danger" data-delfolder="${esc(cur.id)}">${svg("trash-2")}Удалить папку</button>` : "";
+  $("#savedTools").hidden = !cur;
+  const rows = L.savedRows(bm, fo, notes, fs, f);
+  $("#savedList").innerHTML = rows.length ? rows.map(r => {
+    const fl = folderById(r.folder);
+    return `<div class="surahRow saved" role="button" tabindex="0" data-s="${r.s}" data-a="${r.a}">
+      <span class="badge">${r.s}</span>
+      <span class="names"><b>${esc(surahName(r.s))}</b><span>аят ${r.a}${fl ? ` · <i class="fdot c-${fl.color}"></i>${esc(fl.name)}` : ""}</span>
+        ${r.note ? `<span class="nt">${esc(r.note)}</span>` : ""}</span>
+      <button class="ibtn" data-fold="${r.key}" title="Папка" aria-label="Папка для аята ${r.key}">${svg("folder")}</button>
+      <button class="ibtn" data-note="${r.key}" title="Заметка" aria-label="Заметка к аяту ${r.key}">${svg("pencil")}</button>
+      ${r.bm ? `<button class="ibtn rm" data-rm="${r.key}" title="Убрать из закладок" aria-label="Убрать из закладок">${svg("trash-2")}</button>` : ""}
+    </div>`;
+  }).join("")
+    : f === "all" ? `<p class="empty">Закладок пока нет. Нажмите ${svg("bookmark")} у аята, чтобы сохранить его здесь. Заметку и папку можно добавить в меню аята (${svg("ellipsis")} или нажатие на аят).</p>`
+    : f === "notes" ? `<p class="empty">Заметок пока нет. В меню аята выберите «Заметка».</p>`
+    : `<p class="empty">В этой папке пока пусто. В меню аята выберите «В папку…».</p>`;
+}
+// Поле ввода в окне Ionic: {role, value}; role "confirm" | "delete" | "cancel"
+async function askText({ header, value = "", placeholder = "", textarea = false, canDelete = false, okText = "Сохранить" }) {
+  await customElements.whenDefined("ion-alert");
+  const al = document.createElement("ion-alert");
+  al.header = header;
+  al.inputs = [{ name: "v", type: textarea ? "textarea" : "text", value, placeholder, attributes: { maxlength: textarea ? 2000 : 40, autocapitalize: "sentences" } }];
+  al.buttons = [{ text: "Отмена", role: "cancel" }, ...(canDelete ? [{ text: "Удалить", role: "delete", cssClass: "danger" }] : []), { text: okText, role: "confirm" }];
+  document.body.appendChild(al);
+  await al.present();
+  const r = await al.onDidDismiss();
+  al.remove();
+  return { role: r.role, value: ((r.data && r.data.values && r.data.values.v) || "").trim() };
+}
+function noteHtml(key) {
+  const t = noteOf(key);
+  return t ? `<button class="ayah-note" data-note="${key}" title="Изменить заметку">${svg("pencil")}<span>${esc(t)}</span></button>` : "";
+}
+function refreshAyahMarks(key) {
+  const [s, a] = key.split(":").map(Number);
+  if (!state.surah || state.surah.number !== s) return;
+  const art = $("#ayah-" + a);
+  if (!art) return;
+  const old = art.querySelector(".ayah-note");
+  const html = noteHtml(key);
+  if (old) old.outerHTML = html || "";
+  else if (html) art.querySelector(".tr").insertAdjacentHTML("afterend", html);
+  const btn = art.querySelector(`[data-bm="${key}"]`);
+  if (btn) {
+    const on = bms().includes(key), fl = folderById(folderOf()[key]);
+    btn.classList.toggle("on", on);
+    btn.dataset.fc = on && fl ? fl.color : "";
+    btn.setAttribute("aria-pressed", String(on));
+    btn.title = on ? (fl ? `В папке «${fl.name}». Убрать из закладок` : "Убрать из закладок") : "В закладки";
+    btn.innerHTML = svg(on ? "bookmark-check" : "bookmark");
+  }
+}
+function afterSavedChange(key) {
+  refreshAyahMarks(key);
+  if (!$("#view-saved").hidden) renderSaved();
+}
+async function editNote(key) {
+  const had = noteOf(key);
+  const r = await askText({ header: `Заметка к аяту ${key}`, value: had, placeholder: "Ваша мысль, вывод, вопрос к уроку…", textarea: true, canDelete: !!had });
+  if (r.role !== "confirm" && r.role !== "delete") return;
+  const notes = notesAll();
+  if (r.role === "delete" || !r.value) delete notes[key];
+  else notes[key] = { t: r.value, d: Date.now() };
+  ls.set("notes", notes);
+  afterSavedChange(key);
+  toast(notes[key] ? "Заметка сохранена" : had ? "Заметка удалена" : "Пустая заметка не сохранена");
+}
+async function createFolder() {
+  const r = await askText({ header: "Новая папка", placeholder: "Например: Тафсир, Дуа, Для детей", okText: "Создать" });
+  if (r.role !== "confirm") return null;
+  const f = L.newFolder(folders(), r.value);
+  if (!f) { toast("Нужно название папки"); return null; }
+  ls.set("folders", [...folders(), f]);
+  return f;
+}
+async function chooseFolder(key) {
+  await customElements.whenDefined("ion-action-sheet");
+  const cur = folderOf()[key];
+  const sh = document.createElement("ion-action-sheet");
+  sh.header = `Папка для аята ${key}`;
+  sh.buttons = [
+    ...folders().map(f => ({ text: (f.id === cur ? "✓ " : "") + f.name, icon: "folder-outline", data: f.id })),
+    { text: "Без папки", icon: "bookmark-outline", data: "" },
+    { text: "Новая папка…", icon: "add-outline", data: "+" },
+    { text: "Отмена", role: "cancel" },
+  ];
+  document.body.appendChild(sh);
+  await sh.present();
+  const { data, role } = await sh.onDidDismiss();
+  sh.remove();
+  if (role === "cancel" || role === "backdrop" || data === undefined) return;
+  let id = data;
+  if (id === "+") { const f = await createFolder(); if (!f) return; id = f.id; }
+  const fo = folderOf();
+  if (id) fo[key] = id; else delete fo[key];
+  ls.set("bmFolder", fo);
+  if (!bms().includes(key)) ls.set("bm", [...bms(), key]);
+  afterSavedChange(key);
+  const fl = folderById(id);
+  toast(fl ? `Аят ${key} в папке «${fl.name}»` : `Аят ${key} в закладках без папки`);
+}
+async function renameFolder(id) {
+  const f = folderById(id); if (!f) return;
+  const r = await askText({ header: "Переименовать папку", value: f.name });
+  if (r.role !== "confirm" || !r.value) return;
+  ls.set("folders", folders().map(x => x.id === id ? { ...x, name: r.value.slice(0, 40) } : x));
+  renderSaved();
+}
+async function deleteFolder(id) {
+  const f = folderById(id); if (!f) return;
+  await customElements.whenDefined("ion-alert");
+  const al = document.createElement("ion-alert");
+  al.header = `Удалить папку «${f.name}»?`;
+  al.message = "Закладки из неё останутся - без папки.";
+  al.buttons = [{ text: "Отмена", role: "cancel" }, { text: "Удалить", role: "delete", cssClass: "danger" }];
+  document.body.appendChild(al);
+  await al.present();
+  const { role } = await al.onDidDismiss();
+  al.remove();
+  if (role !== "delete") return;
+  ls.set("folders", folders().filter(x => x.id !== id));
+  const fo = folderOf();
+  for (const k of Object.keys(fo)) if (fo[k] === id) delete fo[k];
+  ls.set("bmFolder", fo);
+  state.savedFilter = "all";
+  renderSaved();
+  if (state.surah) state.surah.ayahs.forEach(a => refreshAyahMarks(`${state.surah.number}:${a.number}`));
+  toast("Папка удалена");
 }
 
 // ---------- поиск ----------
@@ -571,6 +708,7 @@ function tafsirHtml(t) {
 }
 function ayahHtml(n, a, bm) {
   const key = n + ":" + a.number, on = bm.includes(key);
+  const fl = on ? folderById(folderOf()[key]) : null;
   const meta = [a.page ? `стр. ${a.page}` : "", a.juz ? `джуз ${a.juz}` : ""].filter(Boolean).join(" · ");
   return `<article class="ayah" id="ayah-${a.number}" data-a="${a.number}">
     <div class="ayah-head">
@@ -579,8 +717,9 @@ function ayahHtml(n, a, bm) {
       <div class="ayah-act">
         <button class="play" data-g="${a.audio}" data-a="${a.number}" title="Слушать аят" aria-label="Слушать аят ${key}">${svg("play")}</button>
         <button class="rep" data-rep="${a.number}" title="Повторять аят" aria-label="Повторять аят ${key}">${svg("repeat-1")}</button>
-        <button class="bm${on ? " on" : ""}" data-bm="${key}" title="${on ? "Убрать из закладок" : "В закладки"}" aria-pressed="${on}">${svg(on ? "bookmark-check" : "bookmark")}</button>
+        <button class="bm${on ? " on" : ""}" data-bm="${key}" data-fc="${fl ? fl.color : ""}" title="${on ? (fl ? `В папке «${esc(fl.name)}». Убрать из закладок` : "Убрать из закладок") : "В закладки"}" aria-pressed="${on}">${svg(on ? "bookmark-check" : "bookmark")}</button>
         <button class="cp" data-cp="${a.number}" title="Копировать аят" aria-label="Копировать аят ${key}">${svg("copy")}</button>
+        <button class="img" data-img="${a.number}" title="Картинка с аятом" aria-label="Картинка с аятом ${key}">${svg("image")}</button>
         <button class="sh" data-sh="${a.number}" title="${shareLabel}" aria-label="${shareLabel} ${key}">${svg(inTg ? "send" : "share-2")}</button>
         <button class="more" data-more="${a.number}" title="Действия с аятом" aria-label="Действия с аятом ${key}">${svg("ellipsis")}</button>
       </div>
@@ -588,6 +727,7 @@ function ayahHtml(n, a, bm) {
     <div class="ar" lang="ar" dir="rtl">${arHtml(a)}<span class="ae">${arDigits(a.number)}</span></div>
     ${a.tr ? `<p class="tr-op">${esc(a.tr)}</p>` : ""}
     <p class="tr">${a.translation ? esc(a.translation) : `<span class="muted">Перевода этого аята нет в источнике.</span>`}</p>
+    ${noteHtml(key)}
     ${a.tafsir ? tafsirHtml(a.tafsir) : ""}
   </article>`;
 }
@@ -869,20 +1009,18 @@ async function copyText(text) {
 }
 
 // ---------- действия с аятом ----------
+function removeBookmark(key) {
+  ls.set("bm", bms().filter(k => k !== key));
+  const fo = folderOf();
+  if (key in fo) { delete fo[key]; ls.set("bmFolder", fo); }
+}
 function toggleBookmark(key) {
-  const list = L.toggleBm(bms(), key);
-  ls.set("bm", list);
-  const on = list.includes(key);
-  const btn = $(`#ayahs [data-bm="${key}"]`);
-  if (btn) {
-    btn.classList.toggle("on", on);
-    btn.setAttribute("aria-pressed", String(on));
-    btn.title = on ? "Убрать из закладок" : "В закладки";
-    btn.innerHTML = svg(on ? "bookmark-check" : "bookmark");
-  }
+  if (bms().includes(key)) removeBookmark(key);
+  else ls.set("bm", [...bms(), key]);
+  const on = bms().includes(key);
+  afterSavedChange(key);
   haptic("light");
   toast(on ? `Аят ${key} в закладках` : `Аят ${key} убран из закладок`);
-  if (!$("#view-saved").hidden) renderSaved();
 }
 async function copyAyah(s, a) {
   const ok = await copyText(`${a.arabic}\n\n${a.translation}\n\n- ${s.translation}, ${s.number}:${a.number}`);
@@ -904,6 +1042,166 @@ async function shareAyah(s, a) {
   }
   toast(await copyText(url) ? "Ссылка на аят скопирована" : "Не удалось скопировать ссылку");
 }
+// ---------- картинка с аятом (canvas): тёмный/светлый фон, аят, перевод и тафсир на выбор ----------
+function wrapLines(ctx, text, maxW) {
+  const out = [];
+  for (const para of String(text).split(/\n+/)) {
+    let line = "";
+    for (const w of para.split(/\s+/).filter(Boolean)) {
+      const t = line ? line + " " + w : w;
+      if (line && ctx.measureText(t).width > maxW) { out.push(line); line = w; } else line = t;
+    }
+    if (line) out.push(line);
+  }
+  return out;
+}
+const IMG_TAFSIR_MAX = 1400;
+async function drawAyahCard(s, a, o) {
+  const W = 1080, P = 80, IW = W - 2 * P;
+  const C = o.dark
+    ? { bg: "#000000", text: "#ededed", strong: "#ffffff", muted: "#a1a1a1", line: "rgba(255,255,255,.14)", box: "#0f0f0f" }
+    : { bg: "#ffffff", text: "#171717", strong: "#000000", muted: "#666666", line: "rgba(0,0,0,.10)", box: "#fafafa" };
+  const arf = loadArFont(ls.get("arFont", "quran"));
+  const AR = `"${arf.family}", "Amiri Quran", serif`;
+  const SANS = getComputedStyle(document.body).getPropertyValue("--sans").trim() || "Geist, system-ui, sans-serif";
+  const arText = arFix(a.arabic) + " \uFD3F" + arDigits(a.number) + "\uFD3E";
+  const arSize = Math.round(58 * (arf.scale || 1));
+  await Promise.all([document.fonts.load(`${arSize}px ${AR}`, a.arabic), document.fonts.load(`34px ${SANS}`, "Аа"), document.fonts.load(`600 34px ${SANS}`, "Аа")]);
+  let tf = o.tf && a.tafsir ? a.tafsir.replace(/\s*\n+\s*/g, "\n") : "";
+  let cut = false;
+  if (tf.length > IMG_TAFSIR_MAX) {
+    const i = tf.lastIndexOf(" ", IMG_TAFSIR_MAX);
+    tf = tf.slice(0, i > 0 ? i : IMG_TAFSIR_MAX).replace(/[,;:\-–\s]+$/, "") + "…"; cut = true;
+  }
+  const c = document.createElement("canvas"), ctx = c.getContext("2d");
+  // раскладка: сначала считаем строки и высоту, потом рисуем
+  ctx.font = `${arSize}px ${AR}`; ctx.direction = "rtl";
+  const arLines = wrapLines(ctx, arText, IW);
+  ctx.direction = "ltr";
+  ctx.font = `34px ${SANS}`;
+  const trLines = o.tr && a.translation ? wrapLines(ctx, a.translation, IW) : [];
+  ctx.font = `28px ${SANS}`;
+  const tfLines = tf ? wrapLines(ctx, tf, IW - 56) : [];
+  const arLH = Math.round(arSize * 1.95), trLH = 52, tfLH = 44;
+  let H = P + 44 + 40 + arLines.length * arLH + 20;
+  if (trLines.length) H += 36 + trLines.length * trLH;
+  if (tfLines.length) H += 48 + 28 + 56 + tfLines.length * tfLH + (cut ? 44 : 0);
+  H += 48 + 40 + P;
+  c.width = W; c.height = H;
+  ctx.fillStyle = C.bg; ctx.fillRect(0, 0, W, H);
+  let y = P;
+  ctx.textBaseline = "top";
+  ctx.fillStyle = C.muted; ctx.font = `600 28px ${SANS}`; ctx.textAlign = "left";
+  ctx.fillText(`${s.translation} · ${s.number}:${a.number}`, P, y);
+  ctx.textAlign = "right"; ctx.font = `28px ${SANS}`;
+  ctx.fillText("Священный Куран", W - P, y);
+  y += 44 + 40;
+  ctx.fillStyle = C.strong; ctx.font = `${arSize}px ${AR}`; ctx.direction = "rtl"; ctx.textAlign = "right";
+  for (const l of arLines) { ctx.fillText(l, W - P, y + (arLH - arSize) / 2); y += arLH; }
+  ctx.direction = "ltr"; ctx.textAlign = "left";
+  y += 20;
+  if (trLines.length) {
+    y += 36;
+    ctx.fillStyle = C.text; ctx.font = `34px ${SANS}`;
+    for (const l of trLines) { ctx.fillText(l, P, y + 8); y += trLH; }
+  }
+  if (tfLines.length) {
+    y += 48;
+    const top = y, boxH = 28 + 56 + tfLines.length * tfLH + (cut ? 44 : 0);
+    ctx.fillStyle = C.box; ctx.strokeStyle = C.line; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.roundRect ? ctx.roundRect(P, top, IW, boxH, 22) : ctx.rect(P, top, IW, boxH); ctx.fill(); ctx.stroke();
+    y += 28;
+    ctx.fillStyle = C.muted; ctx.font = `600 24px ${SANS}`;
+    ctx.fillText("Тафсир Ибн Аби Хатима", P + 28, y); y += 56;
+    ctx.fillStyle = C.text; ctx.font = `28px ${SANS}`;
+    for (const l of tfLines) { ctx.fillText(l, P + 28, y); y += tfLH; }
+    if (cut) { ctx.fillStyle = C.muted; ctx.font = `italic 24px ${SANS}`; ctx.fillText("Полностью - по ссылке ниже", P + 28, y + 4); y += 44; }
+    y = top + boxH;
+  }
+  y += 48;
+  ctx.strokeStyle = C.line; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(P, y); ctx.lineTo(W - P, y); ctx.stroke();
+  y += 28;
+  ctx.fillStyle = C.muted; ctx.font = `26px ${SANS}`; ctx.textAlign = "left";
+  ctx.fillText(ayahLink(s.number, a.number).replace(/^https?:\/\//, ""), P, y);
+  return c;
+}
+let imgSheet = null;
+function closeImgSheet() {
+  if (!imgSheet) return;
+  const u = imgSheet.dataset.url; if (u) URL.revokeObjectURL(u);
+  imgSheet.remove(); imgSheet = null;
+  document.removeEventListener("keydown", imgSheetKey);
+}
+function imgSheetKey(e) { if (e.key === "Escape") closeImgSheet(); }
+async function ayahImage(s, a) {
+  if (!a) return;
+  closeImgSheet();
+  const o = { dark: isDark(), tr: true, tf: false, ...ls.get("imgOpts", {}) };
+  if (!("dark" in ls.get("imgOpts", {}))) o.dark = isDark();
+  const key = `${s.number}:${a.number}`;
+  imgSheet = document.createElement("div");
+  imgSheet.className = "imgsheet";
+  imgSheet.setAttribute("role", "dialog"); imgSheet.setAttribute("aria-modal", "true"); imgSheet.setAttribute("aria-label", `Картинка с аятом ${key}`);
+  imgSheet.innerHTML = `<div class="imgsheet-box">
+    <div class="imgsheet-head"><b>Картинка с аятом ${key}</b><button class="ibtn" data-x title="Закрыть" aria-label="Закрыть">${svg("x")}</button></div>
+    <div class="imgsheet-prev"><img alt="Картинка с аятом ${key}"><span class="muted">Рисую…</span></div>
+    <div class="chips imgsheet-opts" role="toolbar" aria-label="Вид картинки">
+      <button class="chip" data-o="dark" data-v="1">Тёмный</button><button class="chip" data-o="dark" data-v="0">Светлый</button>
+      <button class="chip" data-o="tr">Перевод</button>${a.tafsir ? `<button class="chip" data-o="tf">Тафсир</button>` : ""}
+    </div>
+    <p class="imgsheet-note muted"></p>
+    <div class="imgsheet-btns">
+      <button class="btn primary" data-share>${svg("share-2")}Поделиться</button>
+      <button class="btn ghost" data-dl>${svg("download")}Скачать</button>
+    </div>
+  </div>`;
+  document.body.appendChild(imgSheet);
+  document.addEventListener("keydown", imgSheetKey);
+  let file = null;
+  const sync = () => {
+    imgSheet.querySelectorAll("[data-o]").forEach(b => {
+      const on = b.dataset.o === "dark" ? o.dark === (b.dataset.v === "1") : !!o[b.dataset.o];
+      b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on));
+    });
+  };
+  const canFiles = f => !!(navigator.canShare && navigator.share && navigator.canShare({ files: [f] }));
+  const render = async () => {
+    sync();
+    const c = await drawAyahCard(s, a, o);
+    const blob = await new Promise(r => c.toBlob(r, "image/png"));
+    if (!imgSheet || !blob) return;
+    file = new File([blob], `quran-${s.number}-${a.number}.png`, { type: "image/png" });
+    const old = imgSheet.dataset.url; if (old) URL.revokeObjectURL(old);
+    const url = URL.createObjectURL(blob);
+    imgSheet.dataset.url = url;
+    const img = imgSheet.querySelector("img");
+    img.src = url; imgSheet.querySelector(".imgsheet-prev .muted").hidden = true;
+    imgSheet.querySelector(".imgsheet-note").textContent = canFiles(file) ? "" : "Если кнопки не сработают: нажмите и удерживайте картинку, чтобы сохранить её.";
+  };
+  imgSheet.addEventListener("click", async e => {
+    if (e.target === imgSheet || e.target.closest("[data-x]")) { closeImgSheet(); return; }
+    const opt = e.target.closest("[data-o]");
+    if (opt) {
+      if (opt.dataset.o === "dark") o.dark = opt.dataset.v === "1"; else o[opt.dataset.o] = !o[opt.dataset.o];
+      ls.set("imgOpts", o); render(); return;
+    }
+    if (!file) return;
+    if (e.target.closest("[data-share]")) {
+      if (canFiles(file)) {
+        try { await navigator.share({ files: [file], title: `${s.translation}, ${key}`, text: ayahLink(s.number, a.number) }); }
+        catch (err) { if (err && err.name !== "AbortError") toast("Не удалось поделиться - сохраните картинку"); }
+      } else toast("Здесь нельзя поделиться файлом. Нажмите «Скачать» или удерживайте картинку.", 3500);
+      return;
+    }
+    if (e.target.closest("[data-dl]")) {
+      const l = document.createElement("a");
+      l.href = imgSheet.dataset.url; l.download = file.name;
+      document.body.appendChild(l); l.click(); l.remove();
+      toast("Картинка сохранена");
+    }
+  });
+  render();
+}
 function repeatAyah(s, idx) {
   const isCur = playSurahInfo && playSurahInfo.number === s.number && idx === pi;
   if (isCur) setLoop(!state.loop);
@@ -923,7 +1221,10 @@ async function ayahActions(num) {
     { text: "Слушать с этого аята", icon: "play-outline", handler: () => { startPlaylist(s, idx); } },
     { text: state.loop && idx === pi ? "Выключить повтор" : "Повторять аят", icon: "repeat-outline", handler: () => { repeatAyah(s, idx); } },
     { text: on ? "Убрать из закладок" : "В закладки", icon: on ? "bookmark" : "bookmark-outline", handler: () => { toggleBookmark(key); } },
+    { text: noteOf(key) ? "Изменить заметку" : "Заметка", icon: "create-outline", handler: () => { editNote(key); } },
+    { text: "В папку…", icon: "folder-outline", handler: () => { chooseFolder(key); } },
     { text: "Копировать текст", icon: "copy-outline", handler: () => { copyAyah(s, a); } },
+    { text: "Картинка с аятом", icon: "image-outline", handler: () => { ayahImage(s, a); } },
     { text: shareLabel,
       icon: inTg ? "paper-plane-outline" : navigator.share ? "share-outline" : "link-outline", handler: () => { shareAyah(s, a); } },
     { text: "Отмена", role: "cancel" }
@@ -1135,13 +1436,22 @@ function bindEvents() {
   $("#savedList").onclick = e => {
     const rm = e.target.closest("[data-rm]");
     if (rm) {
-      ls.set("bm", bms().filter(k => k !== rm.dataset.rm)); renderSaved();
-      const btn = $(`#ayahs [data-bm="${rm.dataset.rm}"]`);
-      if (btn) { btn.classList.remove("on"); btn.innerHTML = svg("bookmark"); btn.setAttribute("aria-pressed", "false"); }
-      toast("Закладка удалена");
+      removeBookmark(rm.dataset.rm); afterSavedChange(rm.dataset.rm);
+      toast(noteOf(rm.dataset.rm) ? "Закладка удалена, заметка осталась" : "Закладка удалена");
       return;
     }
+    const fold = e.target.closest("[data-fold]"); if (fold) { chooseFolder(fold.dataset.fold); return; }
+    const note = e.target.closest("[data-note]"); if (note) { editNote(note.dataset.note); return; }
     const b = e.target.closest("[data-s]"); if (b) openSurah(+b.dataset.s, +b.dataset.a);
+  };
+  $("#savedChips").onclick = async e => {
+    const c = e.target.closest("[data-filter]");
+    if (c) { state.savedFilter = c.dataset.filter; renderSaved(); return; }
+    if (e.target.closest("[data-newfolder]")) { const f = await createFolder(); if (f) { state.savedFilter = f.id; renderSaved(); } }
+  };
+  $("#savedTools").onclick = e => {
+    const r = e.target.closest("[data-renfolder]"); if (r) { renameFolder(r.dataset.renfolder); return; }
+    const d = e.target.closest("[data-delfolder]"); if (d) deleteFolder(d.dataset.delfolder);
   };
   $("#savedList").onkeydown = e => {
     if ((e.key === "Enter" || e.key === " ") && e.target.matches(".surahRow")) { e.preventDefault(); openSurah(+e.target.dataset.s, +e.target.dataset.a); }
@@ -1188,6 +1498,10 @@ function bindEvents() {
       toggleBookmark(btn.dataset.bm);
     } else if (btn.classList.contains("cp")) {
       copyAyah(s, s.ayahs.find(x => x.number === +btn.dataset.cp));
+    } else if (btn.classList.contains("ayah-note")) {
+      editNote(btn.dataset.note);
+    } else if (btn.classList.contains("img")) {
+      ayahImage(s, s.ayahs.find(x => x.number === +btn.dataset.img));
     } else if (btn.classList.contains("sh")) {
       shareAyah(s, s.ayahs.find(x => x.number === +btn.dataset.sh));
     } else if (btn.classList.contains("more")) {

@@ -380,6 +380,43 @@ body.playing .toast { bottom: calc(var(--tabbar, 0px) + 150px); }
 @font-face { font-family: "KFGQPC Hafs"; src: url("fonts/UthmanicHafs1Ver18.woff2") format("woff2"); font-display: swap; }
 .arfont-sample { margin: 0 0 6px; width: 100%; font-family: var(--arfont), "Amiri Quran", serif; font-size: calc(24px * var(--arscale, 1)); line-height: 2; color: var(--text); text-align: right; }
 
+/* ---------- папки закладок и заметки (цвета без зелёного) ---------- */
+:root { --c-blue: #0068d6; --c-amber: #b25e00; --c-violet: #7c3aed; --c-rose: #e11d48; --c-cyan: #0e7490; --c-slate: #475569; }
+:root.dark { --c-blue: #52a8ff; --c-amber: #ffb224; --c-violet: #a78bfa; --c-rose: #fb7185; --c-cyan: #22d3ee; --c-slate: #94a3b8; }
+.c-blue { --fc: var(--c-blue); } .c-amber { --fc: var(--c-amber); } .c-violet { --fc: var(--c-violet); }
+.c-rose { --fc: var(--c-rose); } .c-cyan { --fc: var(--c-cyan); } .c-slate { --fc: var(--c-slate); }
+.fdot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--fc, var(--muted)); margin: 0 6px 1px 0; vertical-align: middle; }
+.chip small { opacity: .6; font-size: 12px; margin-left: 2px; }
+.chip.add { display: inline-flex; align-items: center; gap: 5px; border-style: dashed; }
+.chip.add svg.lucide { width: 15px; height: 15px; }
+.saved-tools { display: flex; gap: 14px; padding: 0 4px 8px; }
+.linkbtn { display: inline-flex; align-items: center; gap: 5px; font-size: 13.5px; color: var(--muted); min-height: 32px; }
+.linkbtn:hover { color: var(--strong); }
+.linkbtn.danger:hover { color: var(--c-rose); }
+.linkbtn svg.lucide { width: 15px; height: 15px; }
+.surahRow.saved .nt { white-space: normal; color: var(--text); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: 3px; }
+.ayah-act .bm.on[data-fc="blue"] { color: var(--c-blue); } .ayah-act .bm.on[data-fc="amber"] { color: var(--c-amber); }
+.ayah-act .bm.on[data-fc="violet"] { color: var(--c-violet); } .ayah-act .bm.on[data-fc="rose"] { color: var(--c-rose); }
+.ayah-act .bm.on[data-fc="cyan"] { color: var(--c-cyan); } .ayah-act .bm.on[data-fc="slate"] { color: var(--c-slate); }
+.ayah-note { display: flex; gap: 8px; align-items: flex-start; width: 100%; text-align: left; margin: 10px 0 0; padding: 10px 12px;
+  border-radius: 10px; border: 1px dashed var(--line); color: var(--text); font-size: calc(15px * var(--tr)); line-height: 1.6; white-space: pre-wrap; }
+.ayah-note:hover { background: var(--hover); }
+.ayah-note svg.lucide { flex: none; width: 16px; height: 16px; margin-top: 4px; color: var(--muted); }
+ion-alert .danger { color: var(--c-rose) !important; }
+
+/* ---------- картинка с аятом ---------- */
+.imgsheet { position: fixed; inset: 0; z-index: 80; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; padding: 12px; }
+.imgsheet-box { width: min(520px, 100%); max-height: calc(100dvh - 24px); display: flex; flex-direction: column; gap: 10px; background: var(--surface);
+  color: var(--text); border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px 14px; box-shadow: 0 16px 48px rgba(0,0,0,.35); }
+.imgsheet-box > * { flex: none; }
+.imgsheet-head { display: flex; align-items: center; justify-content: space-between; }
+.imgsheet-prev { flex: 1 1 auto; min-height: 120px; overflow: auto; border-radius: 10px; border: 1px solid var(--line); background: var(--surface-2); display: grid; place-items: center; }
+.imgsheet-prev img { display: block; width: 100%; height: auto; }
+.imgsheet-opts { padding: 0; margin: 0; flex-wrap: wrap; }
+.imgsheet-note { margin: 0; font-size: 13px; }
+.imgsheet-note:empty { display: none; }
+.imgsheet-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+
 /* ---------- перевод слова (нажатие / выделение арабского слова) ---------- */
 :root[data-arfont="hafs"] .ayah .ar .fb { font-family: "Amiri Quran", serif; }
 .ayah .ar .w { border-radius: 6px; transition: background .12s, color .12s; }

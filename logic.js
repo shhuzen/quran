@@ -165,6 +165,37 @@ function wbwPick(tr, w, idxs) {
   const text = [...merged.map(([a, b]) => tr.slice(a, b)), ...extra].join(" … ");
   return { ranges: merged, text, literal: !merged.length && extra.length > 0 };
 }
+// Папки закладок и заметки. Хранение: bm - список «сура:аят» (как раньше), bmFolder - {ключ: id папки},
+// folders - [{id, name, color}], notes - {ключ: {t: текст, d: время}}. Цвета без зелёного.
+const FOLDER_COLORS = ["blue", "amber", "violet", "rose", "cyan", "slate"];
+const DEFAULT_FOLDERS = [
+  { id: "learn", name: "Выучить", color: "blue" },
+  { id: "reread", name: "Перечитать", color: "amber" },
+  { id: "lesson", name: "Для урока", color: "violet" },
+];
+const keyCmp = (x, y) => { const [a, b] = x.split(":").map(Number), [c, d] = y.split(":").map(Number); return a - c || b - d; };
+// Строки вкладки «Закладки»: filter = "all" | "notes" | "none" (без папки) | id папки
+function savedRows(bm, folderOf, notes, folders, filter) {
+  const ids = new Set((folders || []).map(f => f.id));
+  const fo = k => (folderOf && ids.has(folderOf[k])) ? folderOf[k] : "";
+  const keys = new Set(bm || []);
+  if (filter === "all" || filter === "notes") for (const k of Object.keys(notes || {})) if (notes[k] && notes[k].t) keys.add(k);
+  return [...keys].filter(k => /^\d+:\d+$/.test(k)).sort(keyCmp)
+    .filter(k => filter === "all" ? true
+      : filter === "notes" ? !!(notes && notes[k] && notes[k].t)
+      : filter === "none" ? (bm || []).includes(k) && !fo(k)
+      : fo(k) === filter)
+    .map(k => ({ key: k, s: +k.split(":")[0], a: +k.split(":")[1], bm: (bm || []).includes(k), folder: fo(k), note: (notes && notes[k] && notes[k].t) || "" }));
+}
+// Новая папка: id из имени не нужен - короткий уникальный, цвет - следующий по кругу
+function newFolder(folders, name) {
+  const n = String(name || "").trim().slice(0, 40);
+  if (!n) return null;
+  const used = new Set(folders.map(f => f.id));
+  let i = folders.length + 1, id = "f" + i;
+  while (used.has(id)) id = "f" + ++i;
+  return { id, name: n, color: FOLDER_COLORS[folders.length % FOLDER_COLORS.length] };
+}
 // Чтецы, у которых Quran.com знает время каждого слова (api.quran.com/api/v4/recitations/<id>/by_chapter/<сура>
 // ?fields=segments). Их пофайловое аудио - те же записи EveryAyah: длительность совпадает (проверено 20.12.2026
 // на 2:5, 2:255, 2:282; у Husary_128kbps у Quran.com файл 64kbps той же записи).
@@ -191,6 +222,6 @@ function segWord(segs, ms) {
   for (const [i, s] of segs || []) { if (s <= ms) w = i; else break; }
   return w;
 }
-const QuranLogic = { norm, filterSurahs, audioUrl, reciterId, nextIntroStep, toggleBm, speedVal, snippetHtml, parseRef, plural, fmtTime, searchRows, introBody, quoteRanges, arTokens, wbwPick, QC_RECITATIONS, parseSegments, segWord };
+const QuranLogic = { norm, filterSurahs, audioUrl, reciterId, nextIntroStep, toggleBm, speedVal, snippetHtml, parseRef, plural, fmtTime, searchRows, introBody, quoteRanges, arTokens, wbwPick, QC_RECITATIONS, parseSegments, segWord, FOLDER_COLORS, DEFAULT_FOLDERS, savedRows, newFolder };
 if (typeof window !== "undefined") window.QuranLogic = QuranLogic;
 if (typeof module !== "undefined") module.exports = QuranLogic;
