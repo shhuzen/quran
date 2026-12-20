@@ -758,6 +758,7 @@ function renderSurah(s) {
   $("#nextSurahTop").disabled = n >= 114;
   curAyah = 0;
   markPlaying();
+  watchAyahs();
 }
 function scrollToAyah(a, smooth, keepPin) {
   if (!keepPin) pin = null; // явный переход (сетка, плеер, «Перейти») отпускает удержанный аят
@@ -773,9 +774,9 @@ function pinAyah(a) {
   requestAnimationFrame(() => requestAnimationFrame(re));
   if (document.fonts) document.fonts.ready.then(re);
   setTimeout(re, 400); setTimeout(re, 1200);
-  setTimeout(() => { re(); if (pin === p) pin = null; }, 2500);
+  setTimeout(() => { re(); if (pin === p) { pin = null; syncCurAyah(); } }, 2500);
 }
-for (const ev of ["wheel", "touchstart", "keydown", "pointerdown"]) addEventListener(ev, () => { pin = null; }, { passive: true, capture: true });
+for (const ev of ["wheel", "touchstart", "keydown", "pointerdown"]) addEventListener(ev, () => { if (pin) { pin = null; syncCurAyah(); } }, { passive: true, capture: true });
 function scrollReaderTop() {
   pin = null;
   if (desktop()) $("#readerPane").scrollTop = 0; else window.scrollTo(0, 0);
@@ -825,7 +826,7 @@ async function openSurah(n, ayah, opts = {}) {
   renderContinue();
   const a = Math.min(Math.max(ayah, 1), s.numberOfAyahs);
   // возврат во вкладку «Чтение» к тому же месту: ставим прокрутку сразу, без долгой плавной прокрутки от начала
-  // pinAyah: после hidden раскладка суры пересчитывается не сразу, и onReaderScroll успевал записать аят 1
+  // pinAyah: после hidden раскладка суры пересчитывается не сразу, и обработчик прокрутки успевал записать аят 1
   if (same && !wasReading && !desktop() && readerY !== null && a === curAyah) { window.scrollTo(0, readerY); pinAyah(a); }
   else if (ayah > 1) { if (same && wasReading) scrollToAyah(a, true); else { scrollToAyah(a, false); pinAyah(a); } }
   else if (same && ayah === 1) scrollReaderTop();
@@ -862,38 +863,48 @@ function closeReader() {
 }
 
 // Текущий аят при прокрутке: «Продолжить чтение», подсветка в полосе номеров, адрес #s:a
-let curAyah = 0, scrollRaf = 0;
+let curAyah = 0;
 function setCurAyah(a) {
   if (a === curAyah) return;
   curAyah = a;
   const strip = $("#ayahGrid");
-  strip.querySelectorAll("button.cur").forEach(b => b.classList.remove("cur"));
   const b = strip.querySelector(`[data-ay="${a}"]`);
-  if (b) {
-    b.classList.add("cur");
-    const br = b.getBoundingClientRect(), sr = strip.getBoundingClientRect();
-    strip.scrollLeft += br.left - sr.left - sr.width / 2 + br.width / 2;
-  }
+  // сначала читаем раскладку, потом пишем: иначе каждое чтение после записи - принудительный пересчёт
+  const dx = b ? (() => { const br = b.getBoundingClientRect(), sr = strip.getBoundingClientRect(); return br.left - sr.left - sr.width / 2 + br.width / 2; })() : 0;
+  strip.querySelectorAll("button.cur").forEach(x => x.classList.remove("cur"));
+  if (b) { b.classList.add("cur"); strip.scrollLeft += dx; }
   const s = state.surah, ay = s && s.ayahs[a - 1];
   $("#readCtx").textContent = s ? [`аят ${a}/${s.numberOfAyahs}`, ay && ay.juz ? `джуз ${ay.juz}` : "", ay && ay.page ? `стр. ${ay.page}` : ""].filter(Boolean).join(" · ") : "";
 }
-function onReaderScroll() {
-  if (scrollRaf || !state.surah || $("#view-surah").hidden || pin) return;
-  scrollRaf = requestAnimationFrame(() => {
-    scrollRaf = 0;
-    const bar = $(".readbar").getBoundingClientRect().bottom;
-    // первый аят, чей низ ниже панели: двоичный поиск вместо обхода всех аятов на каждом кадре
-    const items = $("#ayahs").children;
-    let lo = 0, hi = items.length;
-    while (lo < hi) { const m = (lo + hi) >> 1; if (items[m].getBoundingClientRect().bottom > bar + 24) hi = m; else lo = m + 1; }
-    const found = lo < items.length ? +items[lo].dataset.a || 0 : 0;
-    $("#toTop").hidden = !(found > 3);
-    if (!found || found === curAyah) return;
-    setCurAyah(found);
-    ls.set("last", { s: state.surah.number, a: found });
-    pushRecent(state.surah.number, found);
-    setHash(state.surah.number, found);
-  });
+// Текущий аят ищет IntersectionObserver: браузер сам сообщает, какие аяты лежат ниже шапки чтения.
+// Раньше на каждом кадре прокрутки getBoundingClientRect заставлял пересчитывать раскладку прямо
+// в скрипте (на ПК владельца 40-55 мс на кадр, «Forced reflow» в консоли).
+let ayahIO = null;
+const ioVisible = new Set();
+function watchAyahs() {
+  if (ayahIO) ayahIO.disconnect();
+  ayahIO = null; ioVisible.clear();
+  if (!state.surah || !("IntersectionObserver" in window)) return;
+  const root = desktop() ? $("#readerPane") : null;
+  // шапка sticky top:0 - граница «текущего аята» на её высоте + 24 от верха области прокрутки
+  const top = Math.round(($(".readbar").offsetHeight || 60) + 24);
+  ayahIO = new IntersectionObserver(es => {
+    for (const e of es) { const a = +e.target.dataset.a; if (e.isIntersecting) ioVisible.add(a); else ioVisible.delete(a); }
+    syncCurAyah();
+  }, { root, rootMargin: `-${top}px 0px 0px 0px` });
+  for (const el of $("#ayahs").children) if (el.dataset.a) ayahIO.observe(el);
+}
+// первый аят, чей низ ниже шапки = наименьший из видимых ниже границы
+function syncCurAyah() {
+  if (!state.surah || $("#view-surah").hidden || pin || !ioVisible.size) return;
+  let found = Infinity;
+  for (const a of ioVisible) if (a < found) found = a;
+  $("#toTop").hidden = !(found > 3);
+  if (found === curAyah) return;
+  setCurAyah(found);
+  ls.set("last", { s: state.surah.number, a: found });
+  pushRecent(state.surah.number, found);
+  setHash(state.surah.number, found);
 }
 
 // На телефоне при чтении панель вкладок уезжает вниз при прокрутке вниз и возвращается при прокрутке вверх
@@ -1623,9 +1634,7 @@ function bindEvents() {
   const switchSurah = d => { if (!state.surah) return; const n = state.surah.number + d; if (n >= 1 && n <= 114) openSurah(n, 1); };
   $("#prevSurahTop").onclick = () => switchSurah(-1);
   $("#nextSurahTop").onclick = () => switchSurah(1);
-  window.addEventListener("scroll", onReaderScroll, { passive: true });
   window.addEventListener("scroll", onChromeScroll, { passive: true });
-  $("#readerPane").addEventListener("scroll", onReaderScroll, { passive: true });
 $("#readerPane").addEventListener("scroll", hideWord, { passive: true });
 
   // свайп влево/вправо по тексту - следующая/предыдущая сура (полоса номеров аятов прокручивается сама)
@@ -1727,8 +1736,9 @@ $("#readerPane").addEventListener("scroll", hideWord, { passive: true });
       e.preventDefault(); switchSurah(e.key === "ArrowRight" ? 1 : -1);
     }
   });
-  let wasDesktop = desktop();
+  let wasDesktop = desktop(), ioT = 0;
   window.addEventListener("resize", () => {
+    clearTimeout(ioT); ioT = setTimeout(watchAyahs, 200); // другая высота шапки или область прокрутки (ПК/телефон)
     const d = desktop();
     if (d === wasDesktop) return;
     wasDesktop = d;
