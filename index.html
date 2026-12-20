@@ -43,7 +43,7 @@
 <script type="module" src="vendor/ionic/dist/ionic.esm.js"></script>
 <script nomodule src="vendor/ionic/dist/ionic.js"></script>
 <link rel="stylesheet" href="vendor/ionic/css/core.css">
-<link rel="stylesheet" href="style.css?v=26">
+<link rel="stylesheet" href="style.css?v=28">
 </head>
 <body>
 <a class="skip" href="#readerPane">К тексту</a>
@@ -199,6 +199,12 @@
       <ion-item><ion-toggle id="showTr">Транслитерация</ion-toggle></ion-item>
       <ion-item><ion-toggle id="autoScroll" checked="true">Следовать за чтецом</ion-toggle></ion-item>
     </ion-list>
+    <ion-list inset="true" id="pushItem" hidden>
+      <ion-item>
+        <ion-icon slot="start" name="notifications-outline"></ion-icon>
+        <ion-toggle id="pushToggle"><ion-label>Уведомления<p id="pushNote"></p></ion-label></ion-toggle>
+      </ion-item>
+    </ion-list>
     <ion-list inset="true">
       <ion-item>
         <ion-select id="reciterSel2" label="Чтец" interface="action-sheet" cancel-text="Отмена"></ion-select>
@@ -283,7 +289,7 @@
 
 <script src="lucide.min.js?v=3"></script>
 <script>window.QURAN_STATIC = true;</script>
-<script src="logic.js?v=26"></script>
-<script src="app.js?v=26"></script>
+<script src="logic.js?v=28"></script>
+<script src="app.js?v=28"></script>
 </body>
 </html>

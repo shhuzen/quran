@@ -4,10 +4,10 @@
 // sw.js?static=1 - статическая версия, где API лежит файлами api/*.json.
 // Имена кэшей с префиксом "quran-": на shhuzen.github.io Cache Storage общий с другими сайтами,
 // при обновлении удаляются только старые кэши Курана.
-const VERSION = "quran-26";
+const VERSION = "quran-28";
 const STATIC = new URL(location.href).searchParams.has("static");
 const API = ["surahs", "juz", "pages", "reciters", "intro"].map(n => STATIC ? `api/${n}.json` : `api/${n}`);
-const SHELL = ["./", "index.html", "style.css?v=26", "app.js?v=26", "logic.js?v=26", "lucide.min.js?v=3",
+const SHELL = ["./", "index.html", "style.css?v=28", "app.js?v=28", "logic.js?v=28", "lucide.min.js?v=3",
   "vendor/ionic/dist/ionic.esm.js", "vendor/ionic/css/core.css", "vendor/telegram-web-app.js",
   "manifest.webmanifest", "icon.svg?v=3", "icons/icon-192.png", "icons/icon-512.png", ...API];
 const VENDOR = new URL("vendor/", location.href).pathname;
@@ -45,6 +45,28 @@ async function cacheFirst(req) {
   if (r.ok || r.type === "opaque") cache.put(req, r.clone());
   return r;
 }
+
+// Push из админки: { id, title, body, url, icon, image }. iPhone требует показать уведомление на каждый push.
+self.addEventListener("push", e => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch { d = { title: e.data ? e.data.text() : "" }; }
+  const icon = d.icon || new URL("icons/icon-192.png", location.href).href;
+  e.waitUntil(self.registration.showNotification(d.title || "Священный Куран", {
+    body: d.body || "", icon, badge: icon, image: d.image || undefined,
+    tag: "quran-" + (d.id || Date.now()), data: { url: new URL(d.url || "./", self.registration.scope).href },
+  }));
+});
+self.addEventListener("notificationclick", e => {
+  e.notification.close();
+  const url = new URL(e.notification.data && e.notification.data.url || "./", self.registration.scope).href;
+  const scope = self.registration.scope;
+  e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(list => {
+    // ссылка внутри приложения - в уже открытом окне, иначе новое окно
+    const win = url.startsWith(scope) && list.find(c => c.url.startsWith(scope));
+    if (win) return win.navigate(url).then(c => (c || win).focus());
+    return self.clients.openWindow(url);
+  }));
+});
 
 self.addEventListener("fetch", e => {
   const req = e.request;

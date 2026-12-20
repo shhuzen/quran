@@ -131,6 +131,108 @@ async function installApp() {
   await al.present();
 }
 
+// ---------- уведомления и объявления (сервер push/, админка /admin) ----------
+// Адрес сервера для сайта; пусто - уведомления и объявления выключены (сервер пока не запущен, см. push/README.md).
+// Для проверки локально: localStorage["quran:pushApi"] = '"http://127.0.0.1:18100"' (так делает tests/push_e2e.py)
+const PUSH_SITE = "";
+const PUSH_API = ls.get("pushApi", "") || PUSH_SITE;
+const pushApi = (path, body) => fetch(PUSH_API + path, body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : {})
+  .then(r => { if (!r.ok) throw new Error(String(r.status)); return r.json(); });
+const platform = () => isIOS() ? "ios" : /Android/i.test(navigator.userAgent) ? "android" : "desktop";
+const pushSupported = () => !!PUSH_API && "PushManager" in window && "Notification" in window && !inTg;
+let swReg = null;
+
+function b64urlToBytes(s) {
+  const b = atob((s + "=".repeat((4 - s.length % 4) % 4)).replace(/-/g, "+").replace(/_/g, "/"));
+  return Uint8Array.from(b, c => c.charCodeAt(0));
+}
+async function initPush(reg) {
+  swReg = reg;
+  const item = $("#pushItem");
+  // на iPhone push работает только в приложении с экрана «Домой» (iOS 16.4+)
+  const iosBrowser = isIOS() && !standalone();
+  item.hidden = !PUSH_API || inTg || (!pushSupported() && !iosBrowser);
+  if (item.hidden) return;
+  $("#pushNote").textContent = iosBrowser ? "На iPhone - после установки на экран «Домой» (Настройки -> Установить приложение)" : "Новости и обновления приложения";
+  $("#pushToggle").disabled = iosBrowser;
+  if (iosBrowser) return;
+  const sub = await reg.pushManager.getSubscription();
+  $("#pushToggle").checked = !!sub && Notification.permission === "granted";
+  // сервер мог потерять подписку (переезд): раз в сутки напоминаем о ней
+  if (sub && Date.now() - ls.get("pushSync", 0) > 864e5) {
+    pushApi("/api/subscribe", { subscription: sub.toJSON(), platform: platform() }).then(() => ls.set("pushSync", Date.now())).catch(() => {});
+  }
+}
+async function setPush(on) {
+  const t = $("#pushToggle");
+  try {
+    if (on) {
+      if (await Notification.requestPermission() !== "granted") {
+        t.checked = false;
+        toast("Уведомления запрещены в настройках браузера.", 3500);
+        return;
+      }
+      const { publicKey } = await pushApi("/api/vapid");
+      const sub = await swReg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64urlToBytes(publicKey) });
+      await pushApi("/api/subscribe", { subscription: sub.toJSON(), platform: platform() });
+      ls.set("pushSync", Date.now());
+      haptic("light");
+      toast("Уведомления включены");
+    } else {
+      const sub = await swReg.pushManager.getSubscription();
+      if (sub) { await pushApi("/api/unsubscribe", { endpoint: sub.endpoint }).catch(() => {}); await sub.unsubscribe(); }
+      toast("Уведомления выключены");
+    }
+  } catch (e) {
+    t.checked = !on;
+    toast("Не удалось " + (on ? "включить" : "выключить") + " уведомления. Проверьте интернет.", 3500);
+    console.warn("push", e);
+  }
+}
+
+// Плашка сверху: объявление из админки или «вышла новая версия»
+function showBar({ id, icon, title, body, action, onAction, onClose }) {
+  $("#" + id)?.remove();
+  const bar = document.createElement("div");
+  bar.id = id;
+  bar.className = "notice-bar";
+  bar.setAttribute("role", "status");
+  bar.innerHTML = `${icon ? `<img src="${esc(icon)}" alt="" width="36" height="36">` : ""}
+    <div class="nb-text"><b>${esc(title)}</b>${body ? `<span>${esc(body)}</span>` : ""}</div>
+    ${action ? `<button class="btn primary nb-act">${esc(action)}</button>` : ""}
+    <button class="ibtn nb-x" aria-label="Закрыть">${svg("x")}</button>`;
+  bar.querySelector(".nb-x").onclick = () => { bar.remove(); onClose && onClose(); };
+  if (action) bar.querySelector(".nb-act").onclick = () => { bar.remove(); onAction(); };
+  document.body.appendChild(bar);
+}
+function showUpdateBar() {
+  showBar({ id: "updateBar", title: "Вышла новая версия", body: "Обновите, чтобы получить исправления и новое.", action: "Обновить", onAction: () => location.reload() });
+}
+function openNoticeUrl(url) {
+  const u = new URL(url, location.href);
+  if (u.origin === location.origin && u.pathname === location.pathname) {
+    const m = u.hash.match(/^#(\d{1,3})(?::(\d{1,3}))?$/);
+    if (m) openSurah(+m[1], +m[2] || 1);
+  } else if (inTg) tg.openLink(u.href);
+  else window.open(u.href, "_blank", "noopener");
+}
+async function checkNotice() {
+  if (!PUSH_API || document.visibilityState !== "visible") return;
+  const n = await pushApi("/api/notice").catch(() => null);
+  if (!n || n.id === ls.get("noticeSeen", 0) || Date.now() - n.ts > 14 * 864e5) return;
+  const seen = () => ls.set("noticeSeen", n.id);
+  if (n.kind === "update") {
+    showBar({ id: "noticeBar", icon: n.icon, title: n.title, body: n.body, action: "Обновить", onAction: () => { seen(); location.reload(); }, onClose: seen });
+  } else {
+    showBar({ id: "noticeBar", icon: n.icon, title: n.title, body: n.body, action: n.url ? "Открыть" : "", onAction: () => { seen(); openNoticeUrl(n.url); }, onClose: seen });
+  }
+}
+function initNotices() {
+  checkNotice();
+  document.addEventListener("visibilitychange", checkNotice);
+  setInterval(checkNotice, 5 * 60 * 1000);
+}
+
 function isDark() {
   const v = ls.get("dark", null);
   if (v !== null) return !!v;
@@ -806,8 +908,18 @@ async function init() {
   bindEvents();
 
   if ("serviceWorker" in navigator && location.protocol !== "file:") {
-    navigator.serviceWorker.register(STATIC ? "sw.js?static=1" : "sw.js").catch(() => { /* офлайн-режим недоступен - приложение работает онлайн */ });
+    // новая версия sw.js включается сразу (skipWaiting); если страница уже работала со старой - предлагаем обновиться
+    const hadController = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener("controllerchange", () => { if (hadController) showUpdateBar(); });
+    navigator.serviceWorker.register(STATIC ? "sw.js?static=1" : "sw.js").then(reg => {
+      // установленное приложение может неделями не перезагружаться: проверяем обновление при возврате и раз в 30 минут
+      const check = () => reg.update().catch(() => { /* нет сети - проверим позже */ });
+      document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") check(); });
+      setInterval(check, 30 * 60 * 1000);
+      initPush(reg);
+    }).catch(() => { /* офлайн-режим недоступен - приложение работает онлайн */ });
   }
+  initNotices();
 
   const hm = location.hash.match(/^#(\d{1,3})(?::(\d{1,3}))?$/);
   // ссылка t.me/<бот>?startapp=2_255 приходит в Mini App как start_param
@@ -995,6 +1107,7 @@ function bindEvents() {
   };
   $("#fabJump").onclick = openJump;
   $("#installApp").addEventListener("click", () => { closeModal("settings"); installApp(); });
+  $("#pushToggle").addEventListener("ionChange", e => setPush(e.detail.checked));
   syncInstall();
   $("#toTop").onclick = () => {
     haptic("light");
