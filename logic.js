@@ -145,13 +145,15 @@ function arTokens(text) {
     .map(t => ({ t, w: /^\s+$/.test(t) || /^[\u06D6-\u06ED]+$/.test(t) ? -1 : k++ }));
 }
 // Слова idxs (номера) -> места в нашем переводе tr и текст подсказки.
-// w - перевод по словам: [начало, конец] в tr или строка, если слова в переводе нет.
+// w - перевод по словам: [начало, конец] в tr, несколько кусков [[н, к], [н, к]] (слово разорвано в русском:
+// «не … последуешь») или строка, если слова в переводе нет.
 // Соседние места, между которыми только пробелы и знаки, сливаются: «Сердца наши» + «покрыты» = «Сердца наши покрыты».
 function wbwPick(tr, w, idxs) {
   const ranges = [], extra = [];
   for (const i of [...new Set(idxs)].sort((a, b) => a - b)) {
     const x = w && w[i];
-    if (Array.isArray(x) && x[1] <= tr.length) ranges.push([x[0], x[1]]);
+    if (Array.isArray(x) && Array.isArray(x[0])) { for (const r of x) if (Array.isArray(r) && r[1] <= tr.length) ranges.push([r[0], r[1]]); }
+    else if (Array.isArray(x) && x[1] <= tr.length) ranges.push([x[0], x[1]]);
     else if (typeof x === "string" && x) extra.push(x);
   }
   ranges.sort((a, b) => a[0] - b[0]);

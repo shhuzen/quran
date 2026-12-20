@@ -51,6 +51,12 @@ html.dark {
 }
 
 *, *::before, *::after { box-sizing: border-box; }
+/* окна Ionic стоят absolute от начала документа; на телефоне прокручивается сам документ -
+   без fixed шторка открывалась бы в самом верху страницы, за экраном */
+/* [class] - у ion-alert/ion-action-sheet scoped-стиль .sc-ion-*-h { position: absolute } сильнее селектора по тегу;
+   без fixed фокус на кнопке окна прокручивал документ в начало (заметка сбрасывала место на 2:1) */
+ion-modal, ion-alert, ion-action-sheet, ion-popover, ion-loading,
+ion-alert[class], ion-action-sheet[class], ion-popover[class], ion-loading[class] { position: fixed; }
 [hidden] { display: none !important; }
 /* clip, а не hidden: hidden делает body контейнером прокрутки и ломает sticky-шапку чтения */
 html { -webkit-text-size-adjust: 100%; overflow-x: clip; }
@@ -123,9 +129,10 @@ html.dark #seg ion-segment-button { --indicator-color: #262626; }
   #welcome { display: none; }
   .listpane { padding-bottom: calc(var(--tabbar) + 40px); }
   #view-surah { padding-bottom: calc(var(--tabbar) + 60px); }
-  .playerbar { bottom: var(--tabbar); transition: bottom .25s ease; }
-  body.chrome-hidden .playerbar { bottom: 0; }
-  .toast { bottom: calc(var(--tabbar) + 16px); }
+  /* body - чтобы перебить общие правила .playerbar/.toast ниже по файлу */
+  body .playerbar { bottom: var(--tabbar); transition: bottom .25s ease; padding-bottom: 10px; }
+  body.chrome-hidden .playerbar { bottom: 0; padding-bottom: calc(10px + env(safe-area-inset-bottom)); }
+  body .toast { bottom: calc(var(--tabbar) + 16px); }
 }
 @media (max-width: 560px) { .hide-sm { display: none !important; } }
 @media (max-width: 420px) { .brand span { font-size: 17px; } }
@@ -140,7 +147,7 @@ html.dark #seg ion-segment-button { --indicator-color: #262626; }
   ion-tab-button.tab-selected { background: var(--hl); }
   .tab-read { display: none; }
   .listpane { overflow-y: auto; border-right: 1px solid var(--line); padding: 14px 14px 140px; overscroll-behavior: contain; }
-  .readerpane { overflow-y: auto; overscroll-behavior: contain; scroll-padding-top: 76px; }
+  .readerpane { overflow-y: auto; overscroll-behavior: contain; }
 }
 @media (min-width: 1280px) { :root { --list: 390px; } }
 
@@ -148,6 +155,8 @@ html.dark #seg ion-segment-button { --indicator-color: #262626; }
 
 .chips { display: flex; gap: 6px; overflow-x: auto; padding: 2px 0 10px; scrollbar-width: none; margin-bottom: 4px; }
 .chips::-webkit-scrollbar { display: none; }
+/* с мышью колесо не прокручивает ряд вбок - переносим чипы на новую строку */
+@media (hover: hover) and (pointer: fine) { .chips { flex-wrap: wrap; overflow-x: visible; } }
 .chip { flex: none; min-height: 34px; padding: 0 13px; border-radius: 999px; border: 1px solid var(--line); font-size: 13.5px;
   color: var(--muted); white-space: nowrap; transition: all .15s; }
 .chip:hover { color: var(--text); border-color: var(--inv); }
@@ -219,6 +228,8 @@ html.dark #seg ion-segment-button { --indicator-color: #262626; }
   .readbar-sep { display: none; }
   #playSurah span { display: none; }
   #playSurah { padding: 0 12px; margin-left: 2px; }
+  /* «Перейти» на телефоне - нажатием на название, отдельная кнопка отнимала место у названия суры */
+  #fabJump { display: none; }
 }
 
 .ayahstrip { display: grid; grid-auto-flow: column; grid-auto-columns: 44px; gap: 6px; overflow-x: auto; padding: 10px 0;

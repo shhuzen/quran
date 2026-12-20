@@ -7,6 +7,9 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ESC[c]);
 const arDigits = n => String(n).replace(/\d/g, d => "٠١٢٣٤٥٦٧٨٩"[d]);
 const ayahsWord = n => `${n} ${L.plural(n, "аят", "аята", "аятов")}`;
 const desktop = () => window.matchMedia("(min-width: 1024px)").matches;
+// прокрутку при «назад» и перезагрузке ставит само приложение (иначе браузер возвращал прокрутку списка,
+// пока чтение ещё видно, и место чтения перезаписывалось чужим аятом)
+if ("scrollRestoration" in history) history.scrollRestoration = "manual";
 if (window.CSS && CSS.supports("overflow-anchor", "auto") && CSS.supports("content-visibility", "auto")) document.documentElement.classList.add("cv");
 
 // Иконки: статические <i data-lucide> - через createIcons, динамические - готовой SVG-строкой
@@ -756,11 +759,25 @@ function renderSurah(s) {
   curAyah = 0;
   markPlaying();
 }
-function scrollToAyah(a, smooth) {
+function scrollToAyah(a, smooth, keepPin) {
+  if (!keepPin) pin = null; // явный переход (сетка, плеер, «Перейти») отпускает удержанный аят
   const el = $("#ayah-" + a);
   if (el) el.scrollIntoView({ behavior: smooth ? "smooth" : "auto", block: "start" });
 }
+// Держать аят наверху, пока догружаются шрифты и раскладка (иначе ссылка #2:255 открывала 2:254,
+// а каждая перезагрузка сдвигала место ещё на аят). Любое действие человека отпускает аят.
+let pin = null;
+function pinAyah(a) {
+  const p = pin = { a };
+  const re = () => { if (pin === p) scrollToAyah(a, false, true); };
+  requestAnimationFrame(() => requestAnimationFrame(re));
+  if (document.fonts) document.fonts.ready.then(re);
+  setTimeout(re, 400); setTimeout(re, 1200);
+  setTimeout(() => { re(); if (pin === p) pin = null; }, 2500);
+}
+for (const ev of ["wheel", "touchstart", "keydown", "pointerdown"]) addEventListener(ev, () => { pin = null; }, { passive: true, capture: true });
 function scrollReaderTop() {
+  pin = null;
   if (desktop()) $("#readerPane").scrollTop = 0; else window.scrollTo(0, 0);
 }
 function setHash(s, a) {
@@ -772,6 +789,7 @@ async function openSurah(n, ayah, opts = {}) {
   n = +n; ayah = +ayah || 0;
   if (!(n >= 1 && n <= 114)) return;
   const tok = ++openToken;
+  pin = null; // новый переход отпускает аят, удержанный прошлым открытием
   $("#toTop").hidden = true;
   const wasReading = document.body.classList.contains("reading");
   if (!wasReading && !desktop()) listY[listKey()] = window.scrollY;
@@ -779,6 +797,7 @@ async function openSurah(n, ayah, opts = {}) {
   $("#welcome").hidden = true;
   $("#view-surah").hidden = false;
   if (!desktop() && !wasReading && opts.push !== false) {
+    history.replaceState({ list: 1 }, "", location.pathname + location.search);
     history.pushState({ reading: 1 }, "", `#${n}:${ayah || 1}`);
     pushedReading = true;
   }
@@ -806,8 +825,10 @@ async function openSurah(n, ayah, opts = {}) {
   renderContinue();
   const a = Math.min(Math.max(ayah, 1), s.numberOfAyahs);
   // возврат во вкладку «Чтение» к тому же месту: ставим прокрутку сразу, без долгой плавной прокрутки от начала
-  if (same && !wasReading && !desktop() && readerY !== null && a === curAyah) window.scrollTo(0, readerY);
-  else if (ayah > 1) scrollToAyah(a, same && wasReading); else if (same && ayah === 1) scrollReaderTop();
+  // pinAyah: после hidden раскладка суры пересчитывается не сразу, и onReaderScroll успевал записать аят 1
+  if (same && !wasReading && !desktop() && readerY !== null && a === curAyah) { window.scrollTo(0, readerY); pinAyah(a); }
+  else if (ayah > 1) { if (same && wasReading) scrollToAyah(a, true); else { scrollToAyah(a, false); pinAyah(a); } }
+  else if (same && ayah === 1) scrollReaderTop();
   readerY = null;
   ls.set("last", { s: n, a });
   pushRecent(n, a);
@@ -828,7 +849,10 @@ function closeReader() {
     document.title = "Священный Куран";
     history.replaceState(null, "", location.pathname + location.search);
   } else {
-    readerY = window.scrollY;
+    // к popstate браузер уже сбрасывает прокрутку (запись без #), window.scrollY здесь неверный.
+    // Точное место запоминает кнопка «←» до history.back(); после жеста «назад» readerY нет,
+    // и openSurah вернёт к curAyah по номеру аята
+    readerY = backY; backY = null;
     $("#view-surah").hidden = true; $("#toTop").hidden = true;
     history.replaceState(null, "", location.pathname + location.search);
     window.scrollTo(0, listY[listKey()] || 0);
@@ -854,7 +878,7 @@ function setCurAyah(a) {
   $("#readCtx").textContent = s ? [`аят ${a}/${s.numberOfAyahs}`, ay && ay.juz ? `джуз ${ay.juz}` : "", ay && ay.page ? `стр. ${ay.page}` : ""].filter(Boolean).join(" · ") : "";
 }
 function onReaderScroll() {
-  if (scrollRaf || !state.surah || $("#view-surah").hidden) return;
+  if (scrollRaf || !state.surah || $("#view-surah").hidden || pin) return;
   scrollRaf = requestAnimationFrame(() => {
     scrollRaf = 0;
     const bar = $(".readbar").getBoundingClientRect().bottom;
@@ -1330,7 +1354,7 @@ function renderIntro() {
 let curTab = "surahs", curSeg = "surahs";
 // Телефон: у каждого списка и у чтения своя прокрутка окна - запоминаем, чтобы при переходах не прыгать в начало
 const listY = {};
-let readerY = null;
+let readerY = null, backY = null;
 const listKey = () => curTab === "surahs" ? "surahs:" + curSeg : curTab;
 function showList() {
   for (const v of ["surahs", "juz", "pages", "search", "saved"]) {
@@ -1526,11 +1550,15 @@ function bindEvents() {
     if (e.target.closest("[data-intro]")) showIntro();
   });
 
-  $("#backBtn").onclick = () => { if (pushedReading) history.back(); else closeReader(); };
+  $("#backBtn").onclick = () => { if (!desktop()) backY = window.scrollY; if (pushedReading) history.back(); else closeReader(); };
+  // Запись списка помечена {list: 1} (openSurah): «назад» на неё - закрыть чтение.
+  // Запись без состояния, но с #сура:аят - адрес введён руками в открытом приложении: открыть аят.
   window.addEventListener("popstate", e => {
+    const hm = location.hash.match(/^#(\d{1,3})(?::(\d{1,3}))?$/);
     if (e.state && e.state.reading) {
-      const hm = location.hash.match(/^#(\d{1,3})(?::(\d{1,3}))?$/);
       if (hm) openSurah(+hm[1], +hm[2] || 1, { push: false });
+    } else if (!e.state && hm) {
+      openSurah(+hm[1], +hm[2] || 1);
     } else if (document.body.classList.contains("reading") && !desktop()) {
       pushedReading = false; closeReader();
     }
@@ -1704,6 +1732,8 @@ $("#readerPane").addEventListener("scroll", hideWord, { passive: true });
     const d = desktop();
     if (d === wasDesktop) return;
     wasDesktop = d;
+    // прокрутка переходит между окном (телефон) и панелью чтения (ПК) - вернуть тот же аят
+    if (state.surah && curAyah > 1) pinAyah(curAyah);
     if (d && !state.surah) { $("#welcome").hidden = false; $("#view-surah").hidden = true; $("#toTop").hidden = true; }
     if (!d && state.surah && !document.body.classList.contains("reading")) document.body.classList.add("reading");
     renderContinue();
