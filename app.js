@@ -298,7 +298,7 @@ const ionReady = Promise.race([
 ]);
 const MODALS = ["view-intro", "jumpSheet", "settings"];
 // Шторки снизу: точки остановки задаются свойством-массивом (атрибут-строку Ionic не разбирает)
-const SHEETS = { settings: [[0, 0.85, 1], 0.85], jumpSheet: [[0, 1], 1] };
+const SHEETS = { settings: [[0, 1], 1], jumpSheet: [[0, 1], 1] };
 let lastFocus = null;
 async function openModal(id) {
   const m = $("#" + id);

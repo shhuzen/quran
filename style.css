@@ -313,7 +313,7 @@ ion-toggle { --track-background-checked: #0070f3; --handle-background-checked: #
 #themeSeg { width: auto; min-width: 190px; }
 .rng-a { font-family: Amiri, serif; font-size: 22px; line-height: 1; color: var(--muted); }
 .rng-a.sm { font-size: 14px; }
-.set-note { color: var(--muted); font-size: 13px; text-align: center; padding: 0 24px 32px; margin: 0; }
+.set-note { color: var(--muted); font-size: 13px; text-align: center; padding: 0 24px calc(32px + env(safe-area-inset-bottom)); margin: 0; }
 .sheet-body { display: flex; flex-direction: column; gap: 14px; padding: 18px 18px calc(24px + env(safe-area-inset-bottom)); }
 .intro-modal { --background: var(--surface); }
 @media (min-width: 768px) { .intro-modal { --width: 720px; --height: min(86vh, 860px); } }
