@@ -613,18 +613,8 @@ async function doSearch(q) {
 }
 
 // ---------- чтение суры ----------
-function markTfPart(t) {
-  return esc(t)
-    .replace(/\{([^{}]+)\}/g, `<span class="q">{$1}</span>`)
-    .replace(/\((Тафсир[^()]*|[^()]*\d[^()]*)\)/g, `<span class="src">($1)</span>`);
-}
 function markTf(t) {
-  let html = "", at = 0;
-  for (const [a, b] of L.quoteRanges(t)) {
-    html += markTfPart(t.slice(at, a)) + `<span class="quote">${markTfPart(t.slice(a, b + 1))}</span>`;
-    at = b + 1;
-  }
-  return html + markTfPart(t.slice(at));
+  return L.tafsirRuns(t).map(r => r.kind === "plain" ? esc(r.text) : `<span class="${r.kind}">${esc(r.text)}</span>`).join("");
 }
 // Арабские слова в <span class="w"> - нажатие или выделение показывает их место в нашем переводе (a.w)
 function arHtml(a) {
@@ -702,10 +692,12 @@ document.addEventListener("click", e => {
 window.addEventListener("resize", hideWord);
 window.addEventListener("scroll", hideWord, { passive: true });
 function tafsirHtml(t) {
-  const paras = t.split(/\n+|(?=Слово (?:Его|Всевышнего|Аллаха)[^:]{0,25}:)/).map(x => x.trim()).filter(Boolean);
+  const paras = L.tafsirParas(t);
+  const note = L.tafsirOtherNote(t);
   const long = t.length > 700;
   return `<div class="tf${long ? " clamp" : ""}">
     <div class="tf-label">${svg("book-marked")}Тафсир Ибн Аби Хатима</div>
+    ${note ? `<div class="tf-note">${esc(note)}</div>` : ""}
     <div class="tf-body">${paras.map(p => `<p>${markTf(p)}</p>`).join("")}</div>
     ${long ? `<button class="tf-more">${svg("chevron-down")}Читать полностью</button>` : ""}
   </div>`;
@@ -1148,80 +1140,201 @@ function wrapLines(ctx, text, maxW) {
   }
   return out;
 }
-const IMG_TAFSIR_MAX = 1400;
-async function drawAyahCard(s, a, o) {
+// Перенос текста тафсира с сохранением подсветки (цитаты аята, прямая речь, источники) и отступов между абзацами
+function wrapRichLines(ctx, text, maxW, styleOf) {
+  const lines = [];
+  const paras = L.tafsirParas(text);
+  for (let pi = 0; pi < paras.length; pi++) {
+    const runs = L.tafsirRuns(paras[pi]);
+    let segs = [], lineW = 0, firstInPara = true;
+    const flush = () => {
+      while (segs.length && /^\s+$/.test(segs[segs.length - 1].text)) segs.pop();
+      if (segs.length) {
+        lines.push({ segs, gap: pi > 0 && firstInPara ? 16 : 0 });
+        firstInPara = false;
+      }
+      segs = []; lineW = 0;
+    };
+    for (const run of runs) {
+      const st = styleOf(run.kind);
+      ctx.font = st.font;
+      const parts = run.text.split(/(\s+)/).filter(Boolean);
+      for (let ti = 0; ti < parts.length; ti++) {
+        const tok = parts[ti];
+        const isSpace = /^\s+$/.test(tok);
+        if (isSpace && !segs.length) continue;
+        const pad = run.kind === "src" && ti === parts.length - 1 ? 5 : 0;
+        const w = ctx.measureText(tok).width + pad;
+        if (lineW > 0 && lineW + w > maxW) {
+          flush();
+          if (isSpace) continue;
+        }
+        segs.push({ text: tok, kind: run.kind, w });
+        lineW += w;
+      }
+    }
+    flush();
+  }
+  return lines;
+}
+function drawRichLine(ctx, line, x, y, styleOf) {
+  let cx = x;
+  for (const seg of line.segs) {
+    const st = styleOf(seg.kind);
+    ctx.font = st.font;
+    ctx.fillStyle = st.color;
+    ctx.fillText(seg.text, cx, y);
+    cx += seg.w;
+  }
+}
+function appendEllipsis(ctx, line, styleOf) {
+  const segs = line.segs.map(s => ({ ...s }));
+  while (segs.length) {
+    const last = segs[segs.length - 1];
+    const clean = last.text.replace(/[,;:\-–\s…]+$/, "");
+    if (clean) { last.text = clean; break; }
+    segs.pop();
+  }
+  const st = styleOf("plain");
+  ctx.font = st.font;
+  segs.push({ text: "…", kind: "plain", w: ctx.measureText("…").width });
+  return { ...line, segs };
+}
+async function drawAyahCards(s, a, o) {
   const W = 1080, P = 80, IW = W - 2 * P;
   const C = o.dark
-    ? { bg: "#000000", text: "#ededed", strong: "#ffffff", muted: "#a1a1a1", line: "rgba(255,255,255,.14)", box: "#0f0f0f" }
-    : { bg: "#ffffff", text: "#171717", strong: "#000000", muted: "#666666", line: "rgba(0,0,0,.10)", box: "#fafafa" };
+    ? { bg: "#000000", text: "#ededed", strong: "#ffffff", muted: "#a1a1a1", blue: "#52a8ff", line: "rgba(255,255,255,.14)", box: "#0f0f0f" }
+    : { bg: "#ffffff", text: "#171717", strong: "#000000", muted: "#666666", blue: "#0068d6", line: "rgba(0,0,0,.10)", box: "#fafafa" };
   const arf = loadArFont(ls.get("arFont", "quran"));
   const AR = `"${arf.family}", "Amiri Quran", serif`;
   const SANS = getComputedStyle(document.body).getPropertyValue("--sans").trim() || "Geist, system-ui, sans-serif";
   const arText = arFix(a.arabic) + " \uFD3F" + arDigits(a.number) + "\uFD3E";
   const arSize = Math.round(58 * (arf.scale || 1));
-  await Promise.all([document.fonts.load(`${arSize}px ${AR}`, a.arabic), document.fonts.load(`34px ${SANS}`, "Аа"), document.fonts.load(`600 34px ${SANS}`, "Аа")]);
-  let tf = o.tf && a.tafsir ? a.tafsir.replace(/\s*\n+\s*/g, "\n") : "";
-  let cut = false;
-  if (tf.length > IMG_TAFSIR_MAX) {
-    const i = tf.lastIndexOf(" ", IMG_TAFSIR_MAX);
-    tf = tf.slice(0, i > 0 ? i : IMG_TAFSIR_MAX).replace(/[,;:\-–\s]+$/, "") + "…"; cut = true;
-  }
-  const c = document.createElement("canvas"), ctx = c.getContext("2d");
-  // раскладка: сначала считаем строки и высоту, потом рисуем
-  ctx.font = `${arSize}px ${AR}`; ctx.direction = "rtl";
-  const arLines = wrapLines(ctx, arText, IW);
-  ctx.direction = "ltr";
-  ctx.font = `34px ${SANS}`;
-  const trLines = o.tr && a.translation ? wrapLines(ctx, a.translation, IW) : [];
-  ctx.font = `28px ${SANS}`;
-  const tfLines = tf ? wrapLines(ctx, tf, IW - 56) : [];
-  const arLH = Math.round(arSize * 1.95), trLH = 52, tfLH = 44;
-  let H = P + 44 + 40 + arLines.length * arLH + 20;
-  if (trLines.length) H += 36 + trLines.length * trLH;
-  if (tfLines.length) H += 48 + 28 + 56 + tfLines.length * tfLH + (cut ? 44 : 0);
-  H += 48 + 40 + P;
-  c.width = W; c.height = H;
-  ctx.fillStyle = C.bg; ctx.fillRect(0, 0, W, H);
-  let y = P;
-  ctx.textBaseline = "top";
-  ctx.fillStyle = C.muted; ctx.font = `600 28px ${SANS}`; ctx.textAlign = "left";
-  ctx.fillText(`${s.translation} · ${s.number}:${a.number}`, P, y);
-  ctx.textAlign = "right"; ctx.font = `28px ${SANS}`;
-  ctx.fillText("Священный Куран", W - P, y);
-  y += 44 + 40;
-  ctx.fillStyle = C.strong; ctx.font = `${arSize}px ${AR}`; ctx.direction = "rtl"; ctx.textAlign = "right";
-  for (const l of arLines) { ctx.fillText(l, W - P, y + (arLH - arSize) / 2); y += arLH; }
-  ctx.direction = "ltr"; ctx.textAlign = "left";
-  y += 20;
-  if (trLines.length) {
-    y += 36;
-    ctx.fillStyle = C.text; ctx.font = `34px ${SANS}`;
-    for (const l of trLines) { ctx.fillText(l, P, y + 8); y += trLH; }
-  }
-  if (tfLines.length) {
+  await Promise.all([
+    document.fonts.load(`${arSize}px ${AR}`, a.arabic),
+    document.fonts.load(`34px ${SANS}`, "Аа"),
+    document.fonts.load(`600 28px ${SANS}`, "Аа"),
+    document.fonts.load(`italic 26px ${SANS}`, "Аа"),
+  ]);
+  const styleOf = kind => {
+    if (kind === "q") return { font: `600 28px ${SANS}`, color: C.strong };
+    if (kind === "quote") return { font: `28px ${SANS}`, color: C.blue };
+    if (kind === "src") return { font: `italic 26px ${SANS}`, color: C.muted };
+    return { font: `28px ${SANS}`, color: C.text };
+  };
+  const mctx = document.createElement("canvas").getContext("2d");
+  mctx.font = `${arSize}px ${AR}`; mctx.direction = "rtl";
+  const arLines = wrapLines(mctx, arText, IW);
+  mctx.direction = "ltr";
+  mctx.font = `34px ${SANS}`;
+  const trLines = o.tr && a.translation ? wrapLines(mctx, a.translation, IW) : [];
+  const tfText = o.tf && a.tafsir ? a.tafsir : "";
+  const tfNote = tfText ? L.tafsirOtherNote(tfText) : "";
+  mctx.font = `23px ${SANS}`;
+  const noteLines = tfNote ? wrapLines(mctx, tfNote, IW - 56) : [];
+  const allTfLines = tfText ? wrapRichLines(mctx, tfText, IW - 56, styleOf) : [];
+
+  const arLH = Math.round(arSize * 1.95), trLH = 52, tfLH = 44, noteLH = 32;
+  const topH = P + 44 + 40 + arLines.length * arLH + 20 + (trLines.length ? 36 + trLines.length * trLH : 0);
+  const footH = 48 + 40 + P;
+  const firstTfHeadH = 28 + 42 + (noteLines.length ? noteLines.length * noteLH + 14 : 14);
+  const nextTfHeadH = 28 + 56;
+  const lineHeights = allTfLines.map(l => tfLH + l.gap);
+  const paraBreaks = allTfLines.map(l => l.gap > 0);
+  const firstBudget = Math.max(540, 2150 - topH - 48 - firstTfHeadH - footH);
+  const nextBudget = 1540;
+  const allRanges = allTfLines.length ? L.paginateBlocks(lineHeights, firstBudget, nextBudget, 3, paraBreaks) : [];
+  const canSplit = allRanges.length > 1;
+  const multi = !!(o.multi && canSplit);
+  const ranges = !allRanges.length ? [null] : (multi ? allRanges : [allRanges[0]]);
+  const totalPages = ranges.length;
+  const linkText = ayahLink(s.number, a.number).replace(/^https?:\/\//, "");
+
+  const canvases = ranges.map((range, pi) => {
+    const isFirst = pi === 0;
+    const cut = !multi && canSplit && isFirst;
+    let pageTf = range ? allTfLines.slice(range[0], range[1]) : [];
+    if (pageTf.length && !isFirst && pageTf[0].gap) pageTf = [{ ...pageTf[0], gap: 0 }, ...pageTf.slice(1)];
+    if (cut && pageTf.length) pageTf = [...pageTf.slice(0, -1), appendEllipsis(mctx, pageTf[pageTf.length - 1], styleOf)];
+    const tfBodyH = pageTf.reduce((acc, l) => acc + tfLH + l.gap, 0);
+    const tfHeadH = isFirst ? firstTfHeadH : nextTfHeadH;
+    const boxH = pageTf.length ? tfHeadH + tfBodyH + 24 + (cut ? 44 : 0) : 0;
+    let H = isFirst ? topH : (P + 44 + 24);
+    if (boxH) H += (isFirst ? 48 : 12) + boxH;
+    H += footH;
+
+    const c = document.createElement("canvas"), ctx = c.getContext("2d");
+    c.width = W; c.height = H;
+    ctx.fillStyle = C.bg; ctx.fillRect(0, 0, W, H);
+    let y = P;
+    ctx.textBaseline = "top";
+    ctx.fillStyle = C.muted; ctx.font = `600 28px ${SANS}`; ctx.textAlign = "left";
+    ctx.fillText(`${s.translation} · ${s.number}:${a.number}`, P, y);
+    ctx.textAlign = "right"; ctx.font = `28px ${SANS}`;
+    ctx.fillText(totalPages > 1 ? `Священный Куран · ${pi + 1}/${totalPages}` : "Священный Куран", W - P, y);
+    if (isFirst) {
+      y += 44 + 40;
+      ctx.fillStyle = C.strong; ctx.font = `${arSize}px ${AR}`; ctx.direction = "rtl"; ctx.textAlign = "right";
+      for (const l of arLines) { ctx.fillText(l, W - P, y + (arLH - arSize) / 2); y += arLH; }
+      ctx.direction = "ltr"; ctx.textAlign = "left";
+      y += 20;
+      if (trLines.length) {
+        y += 36;
+        ctx.fillStyle = C.text; ctx.font = `34px ${SANS}`;
+        for (const l of trLines) { ctx.fillText(l, P, y + 8); y += trLH; }
+      }
+    } else {
+      y += 44 + 24;
+      ctx.direction = "ltr"; ctx.textAlign = "left";
+    }
+    if (pageTf.length) {
+      y += isFirst ? 48 : 12;
+      const top = y;
+      ctx.fillStyle = C.box; ctx.strokeStyle = C.line; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.roundRect ? ctx.roundRect(P, top, IW, boxH, 22) : ctx.rect(P, top, IW, boxH); ctx.fill(); ctx.stroke();
+      y += 28;
+      ctx.fillStyle = C.muted; ctx.font = `600 24px ${SANS}`;
+      ctx.fillText(isFirst ? "Тафсир Ибн Аби Хатима" : "Тафсир Ибн Аби Хатима (продолжение)", P + 28, y);
+      if (isFirst) {
+        y += 42;
+        if (noteLines.length) {
+          ctx.fillStyle = C.muted; ctx.font = `23px ${SANS}`;
+          for (const nl of noteLines) { ctx.fillText(nl, P + 28, y); y += noteLH; }
+          y += 14;
+        } else y += 14;
+      } else {
+        y += 56;
+      }
+      for (const l of pageTf) {
+        y += l.gap;
+        drawRichLine(ctx, l, P + 28, y, styleOf);
+        y += tfLH;
+      }
+      if (cut) {
+        ctx.fillStyle = C.muted; ctx.font = `italic 24px ${SANS}`;
+        ctx.fillText("Полностью - по ссылке ниже", P + 28, y + 8);
+      }
+      y = top + boxH;
+    }
     y += 48;
-    const top = y, boxH = 28 + 56 + tfLines.length * tfLH + (cut ? 44 : 0);
-    ctx.fillStyle = C.box; ctx.strokeStyle = C.line; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.roundRect ? ctx.roundRect(P, top, IW, boxH, 22) : ctx.rect(P, top, IW, boxH); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = C.line; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(P, y); ctx.lineTo(W - P, y); ctx.stroke();
     y += 28;
-    ctx.fillStyle = C.muted; ctx.font = `600 24px ${SANS}`;
-    ctx.fillText("Тафсир Ибн Аби Хатима", P + 28, y); y += 56;
-    ctx.fillStyle = C.text; ctx.font = `28px ${SANS}`;
-    for (const l of tfLines) { ctx.fillText(l, P + 28, y); y += tfLH; }
-    if (cut) { ctx.fillStyle = C.muted; ctx.font = `italic 24px ${SANS}`; ctx.fillText("Полностью - по ссылке ниже", P + 28, y + 4); y += 44; }
-    y = top + boxH;
-  }
-  y += 48;
-  ctx.strokeStyle = C.line; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(P, y); ctx.lineTo(W - P, y); ctx.stroke();
-  y += 28;
-  ctx.fillStyle = C.muted; ctx.font = `26px ${SANS}`; ctx.textAlign = "left";
-  ctx.fillText(ayahLink(s.number, a.number).replace(/^https?:\/\//, ""), P, y);
-  return c;
+    ctx.fillStyle = C.muted; ctx.font = `26px ${SANS}`; ctx.textAlign = "left";
+    ctx.fillText(linkText, P, y);
+    return c;
+  });
+
+  return { canvases, totalPages: allRanges.length || 1, canSplit };
 }
 let imgSheet = null;
+function revokeImgUrls() {
+  if (!imgSheet || !imgSheet._urls) return;
+  for (const u of imgSheet._urls) URL.revokeObjectURL(u);
+  imgSheet._urls = [];
+}
 function closeImgSheet() {
   if (!imgSheet) return;
-  const u = imgSheet.dataset.url; if (u) URL.revokeObjectURL(u);
+  revokeImgUrls();
   imgSheet.remove(); imgSheet = null;
   document.removeEventListener("keydown", imgSheetKey);
 }
@@ -1229,18 +1342,20 @@ function imgSheetKey(e) { if (e.key === "Escape") closeImgSheet(); }
 async function ayahImage(s, a) {
   if (!a) return;
   closeImgSheet();
-  const o = { dark: isDark(), tr: true, tf: false, ...ls.get("imgOpts", {}) };
-  if (!("dark" in ls.get("imgOpts", {}))) o.dark = isDark();
+  const savedOpts = ls.get("imgOpts", {});
+  const o = { dark: isDark(), tr: true, tf: false, multi: false, ...savedOpts };
+  if (!("dark" in savedOpts)) o.dark = isDark();
   const key = `${s.number}:${a.number}`;
   imgSheet = document.createElement("div");
   imgSheet.className = "imgsheet";
   imgSheet.setAttribute("role", "dialog"); imgSheet.setAttribute("aria-modal", "true"); imgSheet.setAttribute("aria-label", `Картинка с аятом ${key}`);
   imgSheet.innerHTML = `<div class="imgsheet-box">
     <div class="imgsheet-head"><b>Картинка с аятом ${key}</b><button class="ibtn" data-x title="Закрыть" aria-label="Закрыть">${svg("x")}</button></div>
-    <div class="imgsheet-prev"><img alt="Картинка с аятом ${key}"><span class="muted">Рисую…</span></div>
+    <div class="imgsheet-prev"><span class="muted">Рисую…</span></div>
     <div class="chips imgsheet-opts" role="toolbar" aria-label="Вид картинки">
       <button class="chip" data-o="dark" data-v="1">Тёмный</button><button class="chip" data-o="dark" data-v="0">Светлый</button>
       <button class="chip" data-o="tr">Перевод</button>${a.tafsir ? `<button class="chip" data-o="tf">Тафсир</button>` : ""}
+      <button class="chip" data-o="multi" data-v="0" hidden>1 фото</button><button class="chip" data-o="multi" data-v="1" hidden>Все части</button>
     </div>
     <p class="imgsheet-note muted"></p>
     <div class="imgsheet-btns">
@@ -1250,47 +1365,63 @@ async function ayahImage(s, a) {
   </div>`;
   document.body.appendChild(imgSheet);
   document.addEventListener("keydown", imgSheetKey);
-  let file = null;
-  const sync = () => {
+  let files = [];
+  const sync = (canSplit = false, totalPages = 1) => {
     imgSheet.querySelectorAll("[data-o]").forEach(b => {
-      const on = b.dataset.o === "dark" ? o.dark === (b.dataset.v === "1") : !!o[b.dataset.o];
+      const k = b.dataset.o;
+      if (k === "multi") {
+        b.hidden = !canSplit;
+        if (b.dataset.v === "1") b.textContent = `Все части (${totalPages} фото)`;
+      }
+      const on = (k === "dark" || k === "multi") ? !!o[k] === (b.dataset.v === "1") : !!o[k];
       b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on));
     });
   };
-  const canFiles = f => !!(navigator.canShare && navigator.share && navigator.canShare({ files: [f] }));
+  const canFiles = fs => !!(fs.length && navigator.canShare && navigator.share && navigator.canShare({ files: fs }));
   const render = async () => {
-    sync();
-    const c = await drawAyahCard(s, a, o);
-    const blob = await new Promise(r => c.toBlob(r, "image/png"));
-    if (!imgSheet || !blob) return;
-    file = new File([blob], `quran-${s.number}-${a.number}.png`, { type: "image/png" });
-    const old = imgSheet.dataset.url; if (old) URL.revokeObjectURL(old);
-    const url = URL.createObjectURL(blob);
-    imgSheet.dataset.url = url;
-    const img = imgSheet.querySelector("img");
-    img.src = url; imgSheet.querySelector(".imgsheet-prev .muted").hidden = true;
-    imgSheet.querySelector(".imgsheet-note").textContent = canFiles(file) ? "" : "Если кнопки не сработают: нажмите и удерживайте картинку, чтобы сохранить её.";
+    const res = await drawAyahCards(s, a, o);
+    if (!imgSheet) return;
+    sync(res.canSplit, res.totalPages);
+    const blobs = await Promise.all(res.canvases.map(c => new Promise(r => c.toBlob(r, "image/png"))));
+    if (!imgSheet || blobs.some(b => !b)) return;
+    files = blobs.map((blob, i) => new File([blob], blobs.length > 1 ? `quran-${s.number}-${a.number}-${i + 1}.png` : `quran-${s.number}-${a.number}.png`, { type: "image/png" }));
+    revokeImgUrls();
+    const urls = blobs.map(b => URL.createObjectURL(b));
+    imgSheet._urls = urls;
+    const prev = imgSheet.querySelector(".imgsheet-prev");
+    prev.classList.toggle("multi", urls.length > 1);
+    prev.innerHTML = urls.map((u, i) => (urls.length > 1 ? `<div class="imgsheet-cap">Часть ${i + 1} из ${urls.length}</div>` : "") + `<img src="${u}" alt="Картинка с аятом ${key}${urls.length > 1 ? `, часть ${i + 1}` : ""}">`).join("");
+    imgSheet.querySelector(".imgsheet-note").textContent = canFiles(files) ? "" : "Если кнопки не сработают: нажмите и удерживайте картинку, чтобы сохранить её.";
+    const shBtn = imgSheet.querySelector("[data-share]");
+    const dlBtn = imgSheet.querySelector("[data-dl]");
+    if (shBtn) shBtn.innerHTML = `${svg("share-2")}${files.length > 1 ? `Поделиться (${files.length})` : "Поделиться"}`;
+    if (dlBtn) dlBtn.innerHTML = `${svg("download")}${files.length > 1 ? `Скачать (${files.length})` : "Скачать"}`;
   };
   imgSheet.addEventListener("click", async e => {
     if (e.target === imgSheet || e.target.closest("[data-x]")) { closeImgSheet(); return; }
     const opt = e.target.closest("[data-o]");
     if (opt) {
-      if (opt.dataset.o === "dark") o.dark = opt.dataset.v === "1"; else o[opt.dataset.o] = !o[opt.dataset.o];
+      const k = opt.dataset.o;
+      if (k === "dark" || k === "multi") o[k] = opt.dataset.v === "1"; else o[k] = !o[k];
       ls.set("imgOpts", o); render(); return;
     }
-    if (!file) return;
+    if (!files.length) return;
     if (e.target.closest("[data-share]")) {
-      if (canFiles(file)) {
-        try { await navigator.share({ files: [file], title: `${s.translation}, ${key}`, text: ayahLink(s.number, a.number) }); }
+      if (canFiles(files)) {
+        try { await navigator.share({ files, title: `${s.translation}, ${key}`, text: ayahLink(s.number, a.number) }); }
         catch (err) { if (err && err.name !== "AbortError") toast("Не удалось поделиться - сохраните картинку"); }
       } else toast("Здесь нельзя поделиться файлом. Нажмите «Скачать» или удерживайте картинку.", 3500);
       return;
     }
     if (e.target.closest("[data-dl]")) {
-      const l = document.createElement("a");
-      l.href = imgSheet.dataset.url; l.download = file.name;
-      document.body.appendChild(l); l.click(); l.remove();
-      toast("Картинка сохранена");
+      const urls = imgSheet._urls || [];
+      for (let i = 0; i < files.length; i++) {
+        const l = document.createElement("a");
+        l.href = urls[i]; l.download = files[i].name;
+        document.body.appendChild(l); l.click(); l.remove();
+        if (i + 1 < files.length) await new Promise(r => setTimeout(r, 180));
+      }
+      toast(files.length > 1 ? `Картинки сохранены (${files.length})` : "Картинка сохранена");
     }
   });
   render();

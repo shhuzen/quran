@@ -224,6 +224,100 @@ function segWord(segs, ms) {
   for (const [i, s] of segs || []) { if (s <= ms) w = i; else break; }
   return w;
 }
-const QuranLogic = { norm, filterSurahs, audioUrl, reciterId, nextIntroStep, toggleBm, speedVal, snippetHtml, parseRef, plural, fmtTime, searchRows, introBody, quoteRanges, arTokens, wbwPick, QC_RECITATIONS, parseSegments, segWord, FOLDER_COLORS, DEFAULT_FOLDERS, savedRows, newFolder };
+// Абзацы тафсира (как на сайте, так и на картинке): перенос строки или «Слово Всевышнего/Его/Аллаха:»
+function tafsirParas(t) {
+  return String(t || "").split(/\n+|(?=Слово (?:Его|Всевышнего|Аллаха)[^:]{0,25}:)/).map(x => x.trim()).filter(Boolean);
+}
+// Разбор одного абзаца тафсира на фрагменты с типом подсветки:
+// "q" - цитата аята {...}, "quote" - прямая речь «...»/"...", "src" - ссылка в скобках (Тафсир.../с цифрами), "plain" - обычный текст.
+function _tafsirPartRuns(s, baseKind, out) {
+  const re = /\{([^{}]+)\}|\((Тафсир[^()]*|[^()]*\d[^()]*)\)/g;
+  let at = 0, m;
+  while ((m = re.exec(s))) {
+    if (m.index > at) out.push({ text: s.slice(at, m.index), kind: baseKind });
+    out.push({ text: m[0], kind: m[1] !== undefined ? "q" : "src" });
+    at = m.index + m[0].length;
+  }
+  if (at < s.length) out.push({ text: s.slice(at), kind: baseKind });
+}
+function tafsirRuns(t) {
+  const s = String(t || ""), out = [];
+  let at = 0;
+  for (const [a, b] of quoteRanges(s)) {
+    if (a > at) _tafsirPartRuns(s.slice(at, a), "plain", out);
+    _tafsirPartRuns(s.slice(a, b + 1), "quote", out);
+    at = b + 1;
+  }
+  if (at < s.length) _tafsirPartRuns(s.slice(at), "plain", out);
+  return out;
+}
+// Другие тафсиры (кроме Ибн Аби Хатима), упомянутые в тексте тафсира в скобках
+const OTHER_TAFSIRS = [
+  [/табар/i, "ат-Табари"],
+  [/яхь[ия]\s+ибн\s+салям/i, "Яхья ибн Салям"],
+  [/заманин/i, "Ибн Абу Заманин"],
+  [/мукатил/i, "Мукатиль ибн Сулейман"],
+  [/багауи/i, "аль-Багауи"],
+  [/абду\s*р*аз*ак/i, "АбдуРаззак ас-Санани"],
+  [/муджахид/i, "Муджахид"],
+  [/масуа?т[ау]\s+тафсир/i, "Маусуа ат-тафсир биль-ма'сур"],
+  [/басыт|уахиди/i, "аль-Уахиди"],
+  [/суфьян[а-я]*\s+ас-?\s*саури/i, "Суфьян ас-Саури"],
+  [/саида?\s+ибн\s+ма[н]?сура/i, "Саид ибн Мансур"],
+  [/саляби/i, "ас-Саляби"],
+  [/исхак[а-я]*\s+аль-?\s*бусти/i, "Исхак аль-Бусти"],
+  [/ибн\s+абу\s+аббас/i, "Ибн Аббас"],
+  [/ибн\s+абу\s+талиб/i, "Ибн Абу Талиб"],
+];
+function tafsirOtherSources(t) {
+  const found = [];
+  for (const m of String(t || "").matchAll(/\(([^()]*[Тт]афсир[^()]*)\)/g)) {
+    const inside = m[1];
+    for (const [re, name] of OTHER_TAFSIRS) {
+      if (re.test(inside) && !found.includes(name)) found.push(name);
+    }
+  }
+  return found;
+}
+function tafsirOtherNote(t) {
+  const names = tafsirOtherSources(t);
+  if (!names.length) return "";
+  const list = names.length > 2 ? `${names.slice(0, 2).join(", ")} и др.` : names.join(", ");
+  return `Включает асары из других тафсиров (${list})`;
+}
+// Разбивка списка высот строк на страницы: возвращает массив диапазонов [start, end).
+// breaks (опционально) - флаги начала нового абзаца: если новый абзац попадает в последние 1-3 строки
+// страницы (при заполнении >= 60% бюджета), переносим его целиком на следующую страницу.
+function paginateBlocks(heights, firstBudget, nextBudget, orphanMax = 3, breaks = null) {
+  const n = heights.length;
+  if (!n) return [];
+  const pages = [];
+  let i = 0;
+  while (i < n) {
+    const budget = pages.length === 0 ? firstBudget : nextBudget;
+    let sum = 0, j = i;
+    while (j < n && (j === i || sum + heights[j] <= budget)) { sum += heights[j]; j++; }
+    if (breaks && j < n) {
+      for (let k = j - 1; k >= Math.max(i + 1, j - 3); k--) {
+        if (breaks[k]) {
+          let before = 0;
+          for (let m = i; m < k; m++) before += heights[m];
+          if (before >= budget * 0.6) { j = k; break; }
+        }
+      }
+    }
+    pages.push([i, j]);
+    i = j;
+  }
+  if (pages.length > 1) {
+    const last = pages[pages.length - 1];
+    if (last[1] - last[0] <= orphanMax) {
+      pages[pages.length - 2][1] = last[1];
+      pages.pop();
+    }
+  }
+  return pages;
+}
+const QuranLogic = { norm, filterSurahs, audioUrl, reciterId, nextIntroStep, toggleBm, speedVal, snippetHtml, parseRef, plural, fmtTime, searchRows, introBody, quoteRanges, arTokens, wbwPick, QC_RECITATIONS, parseSegments, segWord, FOLDER_COLORS, DEFAULT_FOLDERS, savedRows, newFolder, tafsirParas, tafsirRuns, tafsirOtherSources, tafsirOtherNote, paginateBlocks };
 if (typeof window !== "undefined") window.QuranLogic = QuranLogic;
 if (typeof module !== "undefined") module.exports = QuranLogic;
