@@ -137,7 +137,12 @@ html.dark #seg ion-segment-button { --indicator-color: #262626; }
   body .toast { bottom: calc(var(--tabbar) + 16px); }
 }
 @media (max-width: 560px) { .hide-sm { display: none !important; } }
-@media (max-width: 420px) { .brand span { font-size: 17px; } }
+@media (max-width: 420px) {
+  .brand span { font-size: 17px; }
+  ion-tab-button.tab { --padding-start: 2px; --padding-end: 2px; }
+  ion-tab-button.tab ion-label { font-size: 10px; }
+  ion-tab-button.tab ion-icon { font-size: 22px; }
+}
 /* десктоп: рельс разделов | список | чтение */
 @media (min-width: 1024px) {
   .layout { display: grid; grid-template-columns: var(--rail) var(--list) minmax(0, 1fr); height: calc(100dvh - var(--top)); }
@@ -481,6 +486,38 @@ ion-alert .danger { color: var(--c-rose) !important; }
 #noticeBar ~ #updateBar { top: calc(92px + env(safe-area-inset-top)); }
 @keyframes down { from { opacity: 0; transform: translate(-50%, -12px); } to { opacity: 1; transform: translate(-50%, 0); } }
 @media (prefers-reduced-motion: reduce) { .notice-bar { animation: none; } }
+
+/* ---------- 99 имён Аллаха ---------- */
+#namesSearch { padding: 0 0 10px; --background: rgba(var(--ion-text-color-rgb), .07); --color: var(--text); --placeholder-color: var(--muted); --icon-color: var(--muted); --cancel-button-color: var(--strong); }
+.names-sub { margin: -6px 4px 12px; font-size: 13.5px; color: var(--muted); }
+.names-hadith { background: var(--surface-2); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; margin-bottom: 12px; }
+.names-hadith-q { margin: 0; font-size: 14.5px; line-height: 1.65; color: var(--strong); }
+.names-more { margin-top: 8px; }
+.names-more summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--blue); list-style: none; display: inline-flex; align-items: center; gap: 4px; }
+.names-more summary::-webkit-details-marker { display: none; }
+.names-more-body { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 13.5px; line-height: 1.65; color: var(--text); }
+.names-more-body p { margin: 0 0 8px; }
+.names-more-body p:last-child { margin-bottom: 0; }
+.names-more-ar { direction: rtl; text-align: right; font-family: var(--arfont), "Amiri Quran", serif; font-size: 19px; line-height: 2; color: var(--strong); }
+.names-lang { display: flex; gap: 6px; margin-bottom: 10px; }
+.names-grp { margin-bottom: 16px; }
+.names-grp-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 4px 8px; border-bottom: 1px solid var(--line); margin-bottom: 8px; }
+.names-grp-t { min-width: 0; }
+.names-grp-t b { font-size: 15px; color: var(--strong); display: block; }
+.names-grp-t small { font-size: 12px; color: var(--muted); }
+.names-open { flex: none; font-size: 12.5px; font-weight: 600; color: var(--blue); padding: 6px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); }
+.names-open:hover { background: var(--hover); }
+.names-cards { display: flex; flex-direction: column; gap: 6px; }
+.name-card { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 10px 12px; border-radius: 12px;
+  border: 1px solid var(--line); background: var(--surface); transition: background .12s, border-color .12s; }
+.name-card:hover { background: var(--hover); border-color: var(--ring); }
+.name-num { flex: none; width: 26px; font: 600 12px/1 var(--mono); color: var(--muted); text-align: center; }
+.name-info { flex: 1; min-width: 0; }
+.name-tr { font-size: 14.5px; font-weight: 600; color: var(--strong); line-height: 1.3; }
+.name-ru { font-size: 13px; color: var(--muted); line-height: 1.4; margin-top: 2px; }
+.name-ar { flex: none; font-family: var(--arfont), "Amiri Quran", serif; font-size: 23px; line-height: 1.7; color: var(--strong); direction: rtl; text-align: right; max-width: 46%; }
+.names-sources { margin-top: 14px; padding: 12px 14px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--line); font-size: 12.5px; color: var(--muted); line-height: 1.55; }
+.names-sources b { color: var(--text); display: block; margin-bottom: 4px; }
 
 /* ---------- кнопка «Наверх» в чтении ---------- */
 .totop { position: fixed; right: 16px; bottom: calc(var(--tabbar, 0px) + 16px + env(safe-area-inset-bottom)); z-index: 39;

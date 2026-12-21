@@ -318,6 +318,23 @@ function paginateBlocks(heights, firstBudget, nextBudget, orphanMax = 3, breaks 
   }
   return pages;
 }
-const QuranLogic = { norm, filterSurahs, audioUrl, reciterId, nextIntroStep, toggleBm, speedVal, snippetHtml, parseRef, plural, fmtTime, searchRows, introBody, quoteRanges, arTokens, wbwPick, QC_RECITATIONS, parseSegments, segWord, FOLDER_COLORS, DEFAULT_FOLDERS, savedRows, newFolder, tafsirParas, tafsirRuns, tafsirOtherSources, tafsirOtherNote, paginateBlocks };
+// Фильтрация 99 имён по запросу (транскрипция, перевод, арабское имя, название суры)
+function filterNames99(groups, query) {
+  const q = norm(query);
+  let num = 0;
+  const out = [];
+  for (const g of groups || []) {
+    const gMatch = !q || norm(g.title).includes(q) || String(g.surah) === q;
+    const items = [];
+    for (const it of g.names || []) {
+      num++;
+      const hit = gMatch || norm(it.tr).includes(q) || norm(it.ru).includes(q) || String(it.ar || "").includes(query.trim()) || String(num) === q;
+      if (hit) items.push({ ...it, num });
+    }
+    if (items.length) out.push({ ...g, names: items });
+  }
+  return out;
+}
+const QuranLogic = { norm, filterSurahs, audioUrl, reciterId, nextIntroStep, toggleBm, speedVal, snippetHtml, parseRef, plural, fmtTime, searchRows, introBody, quoteRanges, arTokens, wbwPick, QC_RECITATIONS, parseSegments, segWord, FOLDER_COLORS, DEFAULT_FOLDERS, savedRows, newFolder, tafsirParas, tafsirRuns, tafsirOtherSources, tafsirOtherNote, paginateBlocks, filterNames99 };
 if (typeof window !== "undefined") window.QuranLogic = QuranLogic;
 if (typeof module !== "undefined") module.exports = QuranLogic;

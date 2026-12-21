@@ -45,7 +45,7 @@ const ls = {
 };
 const bms = () => ls.get("bm", []);
 
-const state = { surahs: [], tag: "", query: "", surah: null, intro: [], introI: 0, juz: [], pages: [], loop: false, savedFilter: "all" };
+const state = { surahs: [], tag: "", query: "", surah: null, intro: [], introI: 0, juz: [], pages: [], names99: null, namesQ: "", namesLang: "ru", loop: false, savedFilter: "all" };
 const surahCache = new Map();
 const player = $("#player");
 let playlist = [], pi = -1, playSurahInfo = null;
@@ -1491,15 +1491,69 @@ function renderIntro() {
   $("#introDots").innerHTML = state.intro.map((x, i) => `<i class="${i === state.introI ? "on" : ""}"></i>`).join("");
 }
 
+// ---------- 99 имён Аллаха ----------
+async function renderNames() {
+  if (!state.names99) {
+    $("#namesList").innerHTML = `<div class="loading">${svg("loader-2", "spin")}</div>`;
+    try { state.names99 = await j("/api/names99"); }
+    catch { $("#namesList").innerHTML = `<p class="empty">Не удалось загрузить 99 имён.</p>`; return; }
+  }
+  const d = state.names99;
+  const ar = state.namesLang === "ar";
+  $("#namesHead").innerHTML = `<p class="names-sub">${esc(d.subtitle || "")}</p>
+    <div class="names-hadith">
+      <p class="names-hadith-q">«${esc(d.hadith_ru || "")}»</p>
+      <details class="names-more">
+        <summary>Иснад, история и арабский оригинал ▾</summary>
+        <div class="names-more-body">
+          <div class="names-lang">
+            <button class="chip${!ar ? " on" : ""}" data-nlang="ru" type="button">По-русски</button>
+            <button class="chip${ar ? " on" : ""}" data-nlang="ar" type="button">По-арабски</button>
+          </div>
+          ${ar
+            ? `<div class="names-more-ar" lang="ar" dir="rtl"><p>${esc(d.isnad_ar || "")}</p><p>«${esc(d.hadith_ar || "")}»</p><p>${esc(d.story_ar || "")}</p></div>`
+            : `<p>${esc(d.isnad_ru || "")}</p><p>${esc(d.story_ru || "")}</p>`}
+        </div>
+      </details>
+    </div>`;
+  renderNamesList();
+  $("#namesFoot").innerHTML = (d.sources && d.sources.length)
+    ? `<div class="names-sources"><b>Источники</b>${d.sources.map(x => `<div>${esc(x)}</div>`).join("")}</div>` : "";
+}
+function renderNamesList() {
+  if (!state.names99) return;
+  const groups = L.filterNames99(state.names99.groups, state.namesQ);
+  if (!groups.length) {
+    $("#namesList").innerHTML = `<p class="empty">Ничего не найдено по запросу «${esc(state.namesQ)}».</p>`;
+    return;
+  }
+  $("#namesList").innerHTML = groups.map(g => `<section class="names-grp">
+    <div class="names-grp-head">
+      <div class="names-grp-t">
+        <b>${g.surah}. ${esc(g.title)}</b>
+        <small>${esc(g.ar_title || "")} · ${g.names.length} ${L.plural(g.names.length, "имя", "имени", "имён")}</small>
+      </div>
+      <button class="names-open" type="button" data-open-surah="${g.surah}">Сура →</button>
+    </div>
+    <div class="names-cards">
+      ${g.names.map(it => `<button class="name-card" type="button" data-copy-name="${esc(`${it.ar} - ${it.tr} (${it.ru}) · ${g.title}`)}">
+        <span class="name-num">${it.num}</span>
+        <span class="name-info"><div class="name-tr">${esc(it.tr)}</div><div class="name-ru">${esc(it.ru)}</div></span>
+        <span class="name-ar" lang="ar" dir="rtl">${esc(it.ar)}</span>
+      </button>`).join("")}
+    </div>
+  </section>`).join("");
+}
+
 // ---------- вкладки ----------
-// Вкладки: Чтение | Оглавление (Суры/Джузы/Страницы) | Поиск | Закладки | Настройки (шторка)
+// Вкладки: Чтение | Оглавление (Суры/Джузы/Страницы) | Имена | Поиск | Закладки | Настройки (шторка)
 let curTab = "surahs", curSeg = "surahs";
 // Телефон: у каждого списка и у чтения своя прокрутка окна - запоминаем, чтобы при переходах не прыгать в начало
 const listY = {};
 let readerY = null, backY = null;
 const listKey = () => curTab === "surahs" ? "surahs:" + curSeg : curTab;
 function showList() {
-  for (const v of ["surahs", "juz", "pages", "search", "saved"]) {
+  for (const v of ["surahs", "juz", "pages", "names", "search", "saved"]) {
     $("#view-" + v).hidden = curTab === "surahs" ? v !== curSeg : v !== curTab;
   }
   document.body.classList.toggle("tab-surahs", curTab === "surahs");
@@ -1534,6 +1588,7 @@ function switchTab(t) {
   showList();
   if (t === "saved") renderSaved();
   if (t === "search") renderSearchHints();
+  if (t === "names") renderNames();
   tgSync();
   // повторное нажатие на вкладку, как в iOS: наверх списка
   if (again) { $("#listPane").scrollTop = 0; listY[listKey()] = 0; }
@@ -1661,6 +1716,31 @@ function bindEvents() {
     const b = e.target.closest("[data-p]"); if (!b) return;
     const p = state.pages.find(z => z.page === +b.dataset.p);
     if (p) openSurah(p.s, p.a);
+  };
+  const nSearch = $("#namesSearch");
+  if (nSearch) {
+    nSearch.addEventListener("ionInput", () => { state.namesQ = nSearch.value || ""; renderNamesList(); });
+    nSearch.addEventListener("ionClear", () => { state.namesQ = ""; renderNamesList(); });
+  }
+  $("#namesHead").onclick = e => {
+    const b = e.target.closest("[data-nlang]");
+    if (!b) return;
+    state.namesLang = b.dataset.nlang;
+    const det = $("#namesHead details");
+    const wasOpen = det && det.open;
+    renderNames();
+    if (wasOpen) { const d2 = $("#namesHead details"); if (d2) d2.open = true; }
+  };
+  $("#namesList").onclick = e => {
+    const op = e.target.closest("[data-open-surah]");
+    if (op) { openSurah(+op.dataset.openSurah, 1); return; }
+    const cp = e.target.closest("[data-copy-name]");
+    if (cp) {
+      const txt = cp.dataset.copyName;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(txt).then(() => toast("Имя скопировано")).catch(() => toast("Не удалось скопировать"));
+      }
+    }
   };
   $("#savedList").onclick = e => {
     const rm = e.target.closest("[data-rm]");

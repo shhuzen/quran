@@ -43,7 +43,7 @@
 <script type="module" src="vendor/ionic/dist/ionic.esm.js"></script>
 <script nomodule src="vendor/ionic/dist/ionic.js"></script>
 <link rel="stylesheet" href="vendor/ionic/css/core.css">
-<link rel="stylesheet" href="style.css?v=44">
+<link rel="stylesheet" href="style.css?v=45">
 </head>
 <body>
 <a class="skip" href="#readerPane">К тексту</a>
@@ -68,6 +68,8 @@
       <ion-icon class="i-off" name="book-outline"></ion-icon><ion-icon class="i-on" name="book"></ion-icon><ion-label>Чтение</ion-label></ion-tab-button>
     <ion-tab-button tab="surahs" data-tab="surahs" class="tab">
       <ion-icon class="i-off" name="list-outline"></ion-icon><ion-icon class="i-on" name="list"></ion-icon><ion-label>Оглавление</ion-label></ion-tab-button>
+    <ion-tab-button tab="names" data-tab="names" class="tab">
+      <ion-icon class="i-off" name="sparkles-outline"></ion-icon><ion-icon class="i-on" name="sparkles"></ion-icon><ion-label>Имена</ion-label></ion-tab-button>
     <ion-tab-button tab="search" data-tab="search" class="tab">
       <ion-icon class="i-off" name="search-outline"></ion-icon><ion-icon class="i-on" name="search"></ion-icon><ion-label>Поиск</ion-label></ion-tab-button>
     <ion-tab-button tab="saved" data-tab="saved" class="tab">
@@ -100,6 +102,15 @@
     <section id="view-pages" hidden>
       <p class="hint">604 страницы мусхафа Мадины.</p>
       <div id="pagesList" class="pagegrid"></div>
+    </section>
+
+    <section id="view-names" hidden>
+      <h2 class="pane-title">99 имён Аллаха</h2>
+      <div id="namesHead"></div>
+      <ion-searchbar id="namesSearch" debounce="150" enterkeyhint="search" autocomplete="off" spellcheck="false"
+        placeholder="Поиск по имени, переводу или суре" aria-label="Поиск по 99 именам Аллаха"></ion-searchbar>
+      <div id="namesList"></div>
+      <div id="namesFoot"></div>
     </section>
 
     <section id="view-search" hidden>
@@ -296,7 +307,7 @@
 
 <script src="lucide.min.js?v=3"></script>
 <script>window.QURAN_STATIC = true;</script>
-<script src="logic.js?v=44"></script>
-<script src="app.js?v=44"></script>
+<script src="logic.js?v=45"></script>
+<script src="app.js?v=45"></script>
 </body>
 </html>
