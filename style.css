@@ -99,7 +99,7 @@ svg.lucide { width: 20px; height: 20px; stroke-width: 1.9; flex: none; }
 /* масштаб всей верстки: только на планшетах, ноутбуках и ПК (>= 768px) */
 .zoom-ctl { display: none; }
 @media (min-width: 768px) {
-  .zoom-ctl { display: inline-flex; align-items: center; height: 36px; border-radius: 10px;
+  .zoom-ctl { position: relative; display: inline-flex; align-items: center; height: 36px; border-radius: 10px;
     border: 1px solid var(--line); background: var(--surface-2); padding: 2px; gap: 1px; margin-right: 4px; flex: none; }
   .zoom-ctl.active { border-color: var(--ring); }
   .zoom-ctl .zbtn { width: 30px; height: 30px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center;
@@ -107,10 +107,29 @@ svg.lucide { width: 20px; height: 20px; stroke-width: 1.9; flex: none; }
   .zoom-ctl .zbtn:hover:not(:disabled) { background: var(--hover); color: var(--strong); }
   .zoom-ctl .zbtn:disabled { opacity: .32; cursor: default; }
   .zoom-ctl .zbtn svg.lucide { width: 15px; height: 15px; }
-  .zoom-ctl .zval { min-width: 46px; height: 30px; padding: 0 5px; border-radius: 8px;
+  .zoom-ctl .zval { min-width: 48px; height: 30px; padding: 0 6px; border-radius: 8px;
     font: 500 12.5px/1 var(--mono); font-variant-numeric: tabular-nums; color: var(--muted); transition: background .12s, color .12s; }
-  .zoom-ctl .zval:hover { background: var(--hover); color: var(--strong); }
+  .zoom-ctl .zval:hover, .zoom-ctl.open .zval { background: var(--hover); color: var(--strong); }
   .zoom-ctl.active .zval { color: var(--strong); font-weight: 600; }
+
+  /* выпадающее iOS-меню масштаба */
+  .zoom-pop { position: absolute; top: calc(100% + 8px); right: 0; z-index: 90; width: 244px; padding: 12px;
+    border-radius: 16px; border: 1px solid var(--ring); background: var(--surface);
+    box-shadow: 0 14px 40px rgba(0,0,0,.22), 0 0 0 1px var(--line); animation: zpop .16s cubic-bezier(.2, .9, .3, 1); transform-origin: top right; }
+  html.dark .zoom-pop { background: #141414; box-shadow: 0 16px 44px rgba(0,0,0,.72), 0 0 0 1px rgba(255,255,255,.12); }
+  @keyframes zpop { from { opacity: 0; transform: scale(.94) translateY(-4px); } to { opacity: 1; transform: scale(1) translateY(0); } }
+  .zoom-pop-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+  .zoom-pop-head b { font-size: 13.5px; font-weight: 600; color: var(--strong); }
+  .zoom-pop-reset { font-size: 12px; font-weight: 600; color: var(--blue); padding: 3px 7px; border-radius: 7px; }
+  .zoom-pop-reset:hover { background: var(--hover); }
+  .zoom-pop-reset[hidden] { display: none; }
+  .zoom-pop-rng { width: 100%; accent-color: var(--blue); cursor: pointer; margin: 2px 0 10px; }
+  .zoom-pop-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+  .zoom-pop-preset { height: 32px; border-radius: 9px; border: 1px solid var(--line); background: var(--surface);
+    font: 500 12px/1 var(--mono); font-variant-numeric: tabular-nums; color: var(--text); transition: all .12s; }
+  .zoom-pop-preset:hover { border-color: var(--ring); color: var(--strong); }
+  .zoom-pop-preset.on { background: var(--inv); border-color: var(--inv); color: var(--on-inv); font-weight: 600; }
+  .zoom-pop-hint { margin: 9px 2px 0; font-size: 11.5px; color: var(--muted); text-align: center; }
 }
 @media (min-width: 1024px) { .zoom-ctl.zoom-tablet { display: none; } }
 

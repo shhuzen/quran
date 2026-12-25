@@ -286,6 +286,45 @@ function applyTheme() {
   $("#trSizeOut").textContent = Math.round(ls.get("trSize", "1") * 100) + "%";
   applyZoom();
 }
+const ZOOM_PRESETS = [0.75, 0.85, 0.9, 1, 1.1, 1.2, 1.35, 1.5];
+let zoomPop = null, zoomWheelAt = 0;
+function closeZoomPop() {
+  if (!zoomPop) return;
+  const box = zoomPop.parentElement;
+  if (box) { box.classList.remove("open"); const b = box.querySelector("[data-zoom-menu]"); if (b) b.setAttribute("aria-expanded", "false"); }
+  zoomPop.remove(); zoomPop = null;
+}
+function syncZoomPop(z) {
+  if (!zoomPop) return;
+  const rng = zoomPop.querySelector(".zoom-pop-rng");
+  if (rng && Math.abs(+rng.value - z) > 0.001) rng.value = String(z);
+  const rst = zoomPop.querySelector(".zoom-pop-reset");
+  if (rst) rst.hidden = z === 1;
+  zoomPop.querySelectorAll(".zoom-pop-preset").forEach(b => b.classList.toggle("on", Math.abs(+b.dataset.zoomSet - z) < 0.001));
+}
+function toggleZoomPop(box) {
+  if (zoomPop && zoomPop.parentElement === box) { closeZoomPop(); return; }
+  closeZoomPop();
+  const z = L.zoomVal(ls.get("uiZoom", 1), 0);
+  zoomPop = document.createElement("div");
+  zoomPop.className = "zoom-pop";
+  zoomPop.setAttribute("role", "dialog");
+  zoomPop.setAttribute("aria-label", "Масштаб интерфейса");
+  zoomPop.innerHTML = `<div class="zoom-pop-head">
+      <b>Масштаб</b>
+      <button class="zoom-pop-reset" data-zoom-set="1"${z === 1 ? " hidden" : ""} type="button">Сбросить</button>
+    </div>
+    <input class="zoom-pop-rng" type="range" min="${L.ZOOM_MIN}" max="${L.ZOOM_MAX}" step="0.05" value="${z}" aria-label="Масштаб">
+    <div class="zoom-pop-grid">
+      ${ZOOM_PRESETS.map(p => `<button class="zoom-pop-preset${Math.abs(p - z) < 0.001 ? " on" : ""}" data-zoom-set="${p}" type="button">${Math.round(p * 100)}%</button>`).join("")}
+    </div>
+    <p class="zoom-pop-hint">Можно крутить колёсиком мыши</p>`;
+  zoomPop.querySelector(".zoom-pop-rng").addEventListener("input", e => setZoom(+e.target.value));
+  box.appendChild(zoomPop);
+  box.classList.add("open");
+  const btn = box.querySelector("[data-zoom-menu]");
+  if (btn) btn.setAttribute("aria-expanded", "true");
+}
 function applyZoom() {
   const z = L.zoomVal(ls.get("uiZoom", 1), 0);
   const eff = tabletUp() ? z : 1;
@@ -298,13 +337,18 @@ function applyZoom() {
     const minus = box.querySelector('[data-zoom="-0.1"]'); if (minus) minus.disabled = z <= L.ZOOM_MIN;
     const plus = box.querySelector('[data-zoom="0.1"]'); if (plus) plus.disabled = z >= L.ZOOM_MAX;
   });
+  syncZoomPop(z);
 }
-function stepZoom(delta) {
+function setZoom(val) {
   const cur = L.zoomVal(ls.get("uiZoom", 1), 0);
-  const next = delta === 0 ? 1 : L.zoomVal(cur, delta);
+  const next = L.zoomVal(val, 0);
   if (next === cur) return;
   ls.set("uiZoom", next);
   applyZoom();
+}
+function stepZoom(delta) {
+  const cur = L.zoomVal(ls.get("uiZoom", 1), 0);
+  setZoom(delta === 0 ? 1 : L.zoomVal(cur, delta));
 }
 function setArSize(v) {
   v = Math.min(2.2, Math.max(0.8, +(+v).toFixed(2)));
@@ -1889,10 +1933,26 @@ $("#readerPane").addEventListener("scroll", hideWord, { passive: true });
   $("#settingsBtn").onclick = () => openModal("settings");
   $("#closeSettings").onclick = () => closeModal("settings");
   document.addEventListener("click", e => {
+    const zMenu = e.target.closest("[data-zoom-menu]");
+    if (zMenu) { toggleZoomPop(zMenu.closest(".zoom-ctl")); return; }
+    const zSet = e.target.closest("[data-zoom-set]");
+    if (zSet) { setZoom(+zSet.dataset.zoomSet); return; }
     const zb = e.target.closest("[data-zoom]");
-    if (zb) stepZoom(+zb.dataset.zoom);
+    if (zb) { stepZoom(+zb.dataset.zoom); return; }
+    if (zoomPop && !e.target.closest(".zoom-ctl")) closeZoomPop();
   });
-  window.matchMedia("(min-width: 768px)").addEventListener("change", applyZoom);
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && zoomPop) closeZoomPop(); });
+  $$(".zoom-ctl").forEach(box => {
+    box.addEventListener("wheel", e => {
+      e.preventDefault();
+      const now = Date.now();
+      if (now - zoomWheelAt < 80) return;
+      zoomWheelAt = now;
+      if (e.deltaY < 0) stepZoom(0.1);
+      else if (e.deltaY > 0) stepZoom(-0.1);
+    }, { passive: false });
+  });
+  window.matchMedia("(min-width: 768px)").addEventListener("change", () => { closeZoomPop(); applyZoom(); });
   $("#searchBtn").onclick = focusSearch;
   $("#arFont").addEventListener("ionChange", e => {
     const wasHafs = ls.get("arFont", "quran") === "hafs";

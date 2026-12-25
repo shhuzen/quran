@@ -43,7 +43,7 @@
 <script type="module" src="vendor/ionic/dist/ionic.esm.js"></script>
 <script nomodule src="vendor/ionic/dist/ionic.js"></script>
 <link rel="stylesheet" href="vendor/ionic/css/core.css">
-<link rel="stylesheet" href="style.css?v=48">
+<link rel="stylesheet" href="style.css?v=49">
 </head>
 <body>
 <a class="skip" href="#readerPane">К тексту</a>
@@ -57,7 +57,7 @@
     <div class="top-actions">
       <div class="zoom-ctl" role="group" aria-label="Масштаб интерфейса">
         <button class="zbtn" data-zoom="-0.1" title="Уменьшить масштаб" aria-label="Уменьшить масштаб"><i data-lucide="minus"></i></button>
-        <button class="zval" data-zoom="0" title="Сбросить масштаб (100%)" aria-label="Сбросить масштаб">100%</button>
+        <button class="zval" data-zoom-menu="1" title="Выбрать масштаб (или крутите колёсиком)" aria-label="Выбрать масштаб" aria-haspopup="true" aria-expanded="false">100%</button>
         <button class="zbtn" data-zoom="0.1" title="Увеличить масштаб" aria-label="Увеличить масштаб"><i data-lucide="plus"></i></button>
       </div>
       <button id="searchBtn" class="ibtn hide-sm" title="Поиск (Ctrl+K)" aria-label="Поиск"><i data-lucide="search"></i></button>
@@ -159,7 +159,7 @@
         <span class="readbar-sep"></span>
         <div class="zoom-ctl zoom-tablet" role="group" aria-label="Масштаб интерфейса">
           <button class="zbtn" data-zoom="-0.1" title="Уменьшить масштаб" aria-label="Уменьшить масштаб"><i data-lucide="minus"></i></button>
-          <button class="zval" data-zoom="0" title="Сбросить масштаб (100%)" aria-label="Сбросить масштаб">100%</button>
+          <button class="zval" data-zoom-menu="1" title="Выбрать масштаб (или крутите колёсиком)" aria-label="Выбрать масштаб" aria-haspopup="true" aria-expanded="false">100%</button>
           <button class="zbtn" data-zoom="0.1" title="Увеличить масштаб" aria-label="Увеличить масштаб"><i data-lucide="plus"></i></button>
         </div>
         <button id="fMinus" class="ibtn txt hide-sm" title="Уменьшить арабский шрифт" aria-label="Уменьшить шрифт">A−</button>
@@ -317,7 +317,7 @@
 
 <script src="lucide.min.js?v=3"></script>
 <script>window.QURAN_STATIC = true;</script>
-<script src="logic.js?v=48"></script>
-<script src="app.js?v=48"></script>
+<script src="logic.js?v=49"></script>
+<script src="app.js?v=49"></script>
 </body>
 </html>

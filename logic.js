@@ -335,12 +335,12 @@ function filterNames99(groups, query) {
   }
   return out;
 }
-// Масштаб всей верстки (для планшетов, ноутбуков и ПК): 70%..150%, шаг 10%
+// Масштаб всей верстки (для планшетов, ноутбуков и ПК): 70%..150%, точность 5%
 const ZOOM_MIN = 0.7, ZOOM_MAX = 1.5;
 function zoomVal(cur, delta = 0) {
   const v = Number(cur);
   const base = Number.isFinite(v) ? v : 1;
-  return Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round((base + delta) * 10) / 10));
+  return Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round((base + delta) * 20) / 20));
 }
 const QuranLogic = { norm, filterSurahs, audioUrl, reciterId, nextIntroStep, toggleBm, speedVal, snippetHtml, parseRef, plural, fmtTime, searchRows, introBody, quoteRanges, arTokens, wbwPick, QC_RECITATIONS, parseSegments, segWord, FOLDER_COLORS, DEFAULT_FOLDERS, savedRows, newFolder, tafsirParas, tafsirRuns, tafsirOtherSources, tafsirOtherNote, paginateBlocks, filterNames99, ZOOM_MIN, ZOOM_MAX, zoomVal };
 if (typeof window !== "undefined") window.QuranLogic = QuranLogic;
