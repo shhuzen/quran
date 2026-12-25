@@ -91,7 +91,7 @@ svg.lucide { width: 20px; height: 20px; stroke-width: 1.9; flex: none; }
 .topbar { position: sticky; top: 0; z-index: 30; height: var(--top); background: var(--glass);
   -webkit-backdrop-filter: blur(16px) saturate(160%); backdrop-filter: blur(16px) saturate(160%);
   border-bottom: 1px solid var(--line); }
-.topbar-in { max-width: 1680px; margin: 0 auto; height: 100%; padding: 0 12px; display: flex; align-items: center; gap: 8px; }
+.topbar-in { height: 100%; padding: 0 14px; display: flex; align-items: center; gap: 8px; }
 .brand { display: flex; align-items: center; gap: 10px; color: inherit; text-decoration: none; min-width: 0; }
 .brand img { border-radius: 9px; flex: none; }
 .brand span { font-family: var(--sans); font-size: 18px; font-weight: 600; letter-spacing: -0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -135,7 +135,7 @@ svg.lucide { width: 20px; height: 20px; stroke-width: 1.9; flex: none; }
 }
 
 /* ---------- раскладка ---------- */
-.layout { max-width: 1680px; margin: 0 auto; }
+.layout { width: 100%; }
 /* вкладки - ion-tab-bar: внизу на телефоне, рельс слева на десктопе; заливка иконки у выбранной вкладки, как в iOS */
 ion-tab-bar.tabs { --background: var(--glass); --border: 1px solid var(--line); --color: var(--muted); --color-selected: var(--strong); }
 ion-tab-button.tab { --color: var(--muted); --color-selected: var(--strong); --ripple-color: transparent; min-width: 0; }
