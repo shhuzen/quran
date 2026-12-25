@@ -287,12 +287,26 @@ function applyTheme() {
   applyZoom();
 }
 const ZOOM_PRESETS = [0.75, 0.85, 0.9, 1, 1.1, 1.2, 1.35, 1.5];
-let zoomPop = null, zoomWheelAt = 0;
+let zoomPop = null, zoomWheelAt = 0, zoomLocked = false;
+function lockTopZoom() {
+  if (zoomLocked) return;
+  zoomLocked = true;
+  const cur = getComputedStyle(document.documentElement).getPropertyValue("--top-zoom").trim()
+    || getComputedStyle(document.documentElement).getPropertyValue("--zoom").trim() || "1";
+  document.documentElement.style.setProperty("--top-zoom", cur);
+}
+function unlockTopZoom() {
+  if (!zoomLocked || zoomPop) return;
+  zoomLocked = false;
+  const eff = tabletUp() ? L.zoomVal(ls.get("uiZoom", 1), 0) : 1;
+  document.documentElement.style.setProperty("--top-zoom", String(eff));
+}
 function closeZoomPop() {
   if (!zoomPop) return;
   const box = zoomPop.parentElement;
   if (box) { box.classList.remove("open"); const b = box.querySelector("[data-zoom-menu]"); if (b) b.setAttribute("aria-expanded", "false"); }
   zoomPop.remove(); zoomPop = null;
+  unlockTopZoom();
 }
 function syncZoomPop(z) {
   if (!zoomPop) return;
@@ -305,6 +319,7 @@ function syncZoomPop(z) {
 function toggleZoomPop(box) {
   if (zoomPop && zoomPop.parentElement === box) { closeZoomPop(); return; }
   closeZoomPop();
+  lockTopZoom();
   const z = L.zoomVal(ls.get("uiZoom", 1), 0);
   zoomPop = document.createElement("div");
   zoomPop.className = "zoom-pop";
@@ -331,6 +346,7 @@ function applyZoom() {
   const z = L.zoomVal(ls.get("uiZoom", 1), 0);
   const eff = tabletUp() ? z : 1;
   document.documentElement.style.setProperty("--zoom", String(eff));
+  if (!zoomLocked) document.documentElement.style.setProperty("--top-zoom", String(eff));
   const pct = Math.round(z * 100) + "%";
   $$(".zoom-ctl").forEach(box => {
     box.classList.toggle("active", z !== 1);
@@ -1944,8 +1960,11 @@ $("#readerPane").addEventListener("scroll", hideWord, { passive: true });
   });
   document.addEventListener("keydown", e => { if (e.key === "Escape" && zoomPop) closeZoomPop(); });
   $$(".zoom-ctl").forEach(box => {
+    box.addEventListener("pointerenter", lockTopZoom);
+    box.addEventListener("pointerleave", unlockTopZoom);
     box.addEventListener("wheel", e => {
       e.preventDefault();
+      lockTopZoom();
       const now = Date.now();
       if (now - zoomWheelAt < 80) return;
       zoomWheelAt = now;

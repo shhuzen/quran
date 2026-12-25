@@ -91,7 +91,7 @@ svg.lucide { width: 20px; height: 20px; stroke-width: 1.9; flex: none; }
 .topbar { position: sticky; top: 0; z-index: 30; height: var(--top); background: var(--glass);
   -webkit-backdrop-filter: blur(16px) saturate(160%); backdrop-filter: blur(16px) saturate(160%);
   border-bottom: 1px solid var(--line); }
-.topbar-in { height: 100%; padding: 0 14px; display: flex; align-items: center; gap: 8px; }
+.topbar-in { max-width: 1680px; margin: 0 auto; height: 100%; padding: 0 12px; display: flex; align-items: center; gap: 8px; }
 .brand { display: flex; align-items: center; gap: 10px; color: inherit; text-decoration: none; min-width: 0; }
 .brand img { border-radius: 9px; flex: none; }
 .brand span { font-family: var(--sans); font-size: 18px; font-weight: 600; letter-spacing: -0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -130,12 +130,13 @@ svg.lucide { width: 20px; height: 20px; stroke-width: 1.9; flex: none; }
   .zoom-pop-preset:hover { border-color: var(--ring); color: var(--strong); }
   .zoom-pop-preset.on { background: var(--inv); border-color: var(--inv); color: var(--on-inv); font-weight: 600; }
   .zoom-pop-hint { margin: 9px 2px 0; font-size: 11.5px; color: var(--muted); text-align: center; }
-  /* масштабируем только рабочую область под шапкой, чтобы сама шапка и меню не съезжали из-под курсора */
+  /* масштабируем и рабочую область, и шапку; пока юзер крутит колёсико или тянет ползунок, --top-zoom заморожен, чтобы контрол не уезжал из-под мыши */
+  .topbar { zoom: var(--top-zoom, var(--zoom, 1)); }
   .layout { zoom: var(--zoom, 1); }
 }
 
 /* ---------- раскладка ---------- */
-.layout { width: 100%; }
+.layout { max-width: 1680px; margin: 0 auto; }
 /* вкладки - ion-tab-bar: внизу на телефоне, рельс слева на десктопе; заливка иконки у выбранной вкладки, как в iOS */
 ion-tab-bar.tabs { --background: var(--glass); --border: 1px solid var(--line); --color: var(--muted); --color-selected: var(--strong); }
 ion-tab-button.tab { --color: var(--muted); --color-selected: var(--strong); --ripple-color: transparent; min-width: 0; }
@@ -183,7 +184,7 @@ html.dark #seg ion-segment-button { --indicator-color: #262626; }
 }
 /* десктоп: рельс разделов | список | чтение */
 @media (min-width: 1024px) {
-  .layout { display: grid; grid-template-columns: var(--rail) var(--list) minmax(0, 1fr); height: calc((100dvh - var(--top)) / var(--zoom, 1)); }
+  .layout { display: grid; grid-template-columns: var(--rail) var(--list) minmax(0, 1fr); height: calc((100dvh - var(--top) * var(--top-zoom, var(--zoom, 1))) / var(--zoom, 1)); }
   ion-tab-bar.tabs { flex-direction: column; justify-content: flex-start; height: auto; padding: 14px 8px; gap: 6px;
     --background: transparent; --border: 0; border-right: 1px solid var(--line); }
   ion-tab-button.tab { flex: none; width: 100%; max-width: none; height: 66px; border-radius: 12px; transition: background .15s; }
@@ -191,8 +192,9 @@ html.dark #seg ion-segment-button { --indicator-color: #262626; }
   ion-tab-button.tab:hover { background: var(--hover); }
   ion-tab-button.tab-selected { background: var(--hl); }
   .tab-read { display: none; }
-  .listpane { overflow-y: auto; border-right: 1px solid var(--line); padding: 14px 14px 140px; overscroll-behavior: contain; }
-  .readerpane { overflow-y: auto; overscroll-behavior: contain; }
+  .listpane { overflow-y: auto; border-right: 1px solid var(--line); padding: 14px 14px 140px; overscroll-behavior: contain; scrollbar-width: none; }
+  .readerpane { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+  .listpane::-webkit-scrollbar, .readerpane::-webkit-scrollbar { display: none; }
 }
 @media (min-width: 1280px) { :root { --list: 390px; } }
 
