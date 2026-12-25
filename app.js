@@ -297,7 +297,7 @@ function closeZoomPop() {
 function syncZoomPop(z) {
   if (!zoomPop) return;
   const rng = zoomPop.querySelector(".zoom-pop-rng");
-  if (rng && Math.abs(+rng.value - z) > 0.001) rng.value = String(z);
+  if (rng && Math.abs(+rng.value - z) > 0.001) rng.value = z;
   const rst = zoomPop.querySelector(".zoom-pop-reset");
   if (rst) rst.hidden = z === 1;
   zoomPop.querySelectorAll(".zoom-pop-preset").forEach(b => b.classList.toggle("on", Math.abs(+b.dataset.zoomSet - z) < 0.001));
@@ -314,12 +314,14 @@ function toggleZoomPop(box) {
       <b>Масштаб</b>
       <button class="zoom-pop-reset" data-zoom-set="1"${z === 1 ? " hidden" : ""} type="button">Сбросить</button>
     </div>
-    <input class="zoom-pop-rng" type="range" min="${L.ZOOM_MIN}" max="${L.ZOOM_MAX}" step="0.05" value="${z}" aria-label="Масштаб">
+    <ion-range class="zoom-pop-rng" min="${L.ZOOM_MIN}" max="${L.ZOOM_MAX}" step="0.05" value="${z}" aria-label="Масштаб"></ion-range>
     <div class="zoom-pop-grid">
       ${ZOOM_PRESETS.map(p => `<button class="zoom-pop-preset${Math.abs(p - z) < 0.001 ? " on" : ""}" data-zoom-set="${p}" type="button">${Math.round(p * 100)}%</button>`).join("")}
     </div>
     <p class="zoom-pop-hint">Можно крутить колёсиком мыши</p>`;
-  zoomPop.querySelector(".zoom-pop-rng").addEventListener("input", e => setZoom(+e.target.value));
+  const rng = zoomPop.querySelector(".zoom-pop-rng");
+  rng.addEventListener("ionInput", e => { const v = +(e.detail ? e.detail.value : rng.value); if (Number.isFinite(v)) setZoom(v); });
+  rng.addEventListener("ionChange", e => { const v = +(e.detail ? e.detail.value : rng.value); if (Number.isFinite(v)) setZoom(v); });
   box.appendChild(zoomPop);
   box.classList.add("open");
   const btn = box.querySelector("[data-zoom-menu]");
@@ -329,7 +331,6 @@ function applyZoom() {
   const z = L.zoomVal(ls.get("uiZoom", 1), 0);
   const eff = tabletUp() ? z : 1;
   document.documentElement.style.setProperty("--zoom", String(eff));
-  document.documentElement.style.zoom = eff === 1 ? "" : String(eff);
   const pct = Math.round(z * 100) + "%";
   $$(".zoom-ctl").forEach(box => {
     box.classList.toggle("active", z !== 1);

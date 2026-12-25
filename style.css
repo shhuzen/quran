@@ -112,26 +112,27 @@ svg.lucide { width: 20px; height: 20px; stroke-width: 1.9; flex: none; }
   .zoom-ctl .zval:hover, .zoom-ctl.open .zval { background: var(--hover); color: var(--strong); }
   .zoom-ctl.active .zval { color: var(--strong); font-weight: 600; }
 
-  /* выпадающее iOS-меню масштаба */
-  .zoom-pop { position: absolute; top: calc(100% + 8px); right: 0; z-index: 90; width: 244px; padding: 12px;
+  /* выпадающее iOS-меню масштаба (с родным ion-range) */
+  .zoom-pop { position: absolute; top: calc(100% + 8px); right: 0; z-index: 90; width: 256px; padding: 12px 14px 13px;
     border-radius: 16px; border: 1px solid var(--ring); background: var(--surface);
     box-shadow: 0 14px 40px rgba(0,0,0,.22), 0 0 0 1px var(--line); animation: zpop .16s cubic-bezier(.2, .9, .3, 1); transform-origin: top right; }
   html.dark .zoom-pop { background: #141414; box-shadow: 0 16px 44px rgba(0,0,0,.72), 0 0 0 1px rgba(255,255,255,.12); }
   @keyframes zpop { from { opacity: 0; transform: scale(.94) translateY(-4px); } to { opacity: 1; transform: scale(1) translateY(0); } }
-  .zoom-pop-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+  .zoom-pop-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
   .zoom-pop-head b { font-size: 13.5px; font-weight: 600; color: var(--strong); }
   .zoom-pop-reset { font-size: 12px; font-weight: 600; color: var(--blue); padding: 3px 7px; border-radius: 7px; }
   .zoom-pop-reset:hover { background: var(--hover); }
   .zoom-pop-reset[hidden] { display: none; }
-  .zoom-pop-rng { width: 100%; accent-color: var(--blue); cursor: pointer; margin: 2px 0 10px; }
+  .zoom-pop ion-range.zoom-pop-rng { padding: 0 0 8px; --bar-background: var(--line); --bar-background-active: var(--blue); --knob-size: 22px; --height: 34px; }
   .zoom-pop-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
-  .zoom-pop-preset { height: 32px; border-radius: 9px; border: 1px solid var(--line); background: var(--surface);
+  .zoom-pop-preset { height: 32px; border-radius: 9px; border: 1px solid var(--line); background: var(--surface-2);
     font: 500 12px/1 var(--mono); font-variant-numeric: tabular-nums; color: var(--text); transition: all .12s; }
   .zoom-pop-preset:hover { border-color: var(--ring); color: var(--strong); }
   .zoom-pop-preset.on { background: var(--inv); border-color: var(--inv); color: var(--on-inv); font-weight: 600; }
   .zoom-pop-hint { margin: 9px 2px 0; font-size: 11.5px; color: var(--muted); text-align: center; }
+  /* масштабируем только рабочую область под шапкой, чтобы сама шапка и меню не съезжали из-под курсора */
+  .layout { zoom: var(--zoom, 1); }
 }
-@media (min-width: 1024px) { .zoom-ctl.zoom-tablet { display: none; } }
 
 /* ---------- раскладка ---------- */
 .layout { max-width: 1680px; margin: 0 auto; }
@@ -161,7 +162,8 @@ html.dark #seg ion-segment-button { --indicator-color: #262626; }
   body.chrome-hidden ion-tab-bar.tabs { transform: translateY(100%); }
   .readerpane { display: none; }
   body.reading .readerpane { display: block; }
-  body.reading .listpane, body.reading .topbar { display: none; }
+  body.reading .listpane { display: none; }
+  @media (max-width: 767px) { body.reading .topbar { display: none; } }
   #welcome { display: none; }
   /* короткие «Поиск» и «Закладки» не ниже экрана: иначе iOS Safari при переходе с длинного «Оглавления»
      выдвигает свою нижнюю панель, и наша панель вкладок прыгает вверх-вниз (lvh - высота при скрытой панели Safari) */
@@ -181,7 +183,7 @@ html.dark #seg ion-segment-button { --indicator-color: #262626; }
 }
 /* десктоп: рельс разделов | список | чтение */
 @media (min-width: 1024px) {
-  .layout { display: grid; grid-template-columns: var(--rail) var(--list) minmax(0, 1fr); height: calc(100dvh / var(--zoom, 1) - var(--top)); }
+  .layout { display: grid; grid-template-columns: var(--rail) var(--list) minmax(0, 1fr); height: calc((100dvh - var(--top)) / var(--zoom, 1)); }
   ion-tab-bar.tabs { flex-direction: column; justify-content: flex-start; height: auto; padding: 14px 8px; gap: 6px;
     --background: transparent; --border: 0; border-right: 1px solid var(--line); }
   ion-tab-button.tab { flex: none; width: 100%; max-width: none; height: 66px; border-radius: 12px; transition: background .15s; }
