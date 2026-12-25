@@ -7,6 +7,7 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ESC[c]);
 const arDigits = n => String(n).replace(/\d/g, d => "٠١٢٣٤٥٦٧٨٩"[d]);
 const ayahsWord = n => `${n} ${L.plural(n, "аят", "аята", "аятов")}`;
 const desktop = () => window.matchMedia("(min-width: 1024px)").matches;
+const tabletUp = () => window.matchMedia("(min-width: 768px)").matches;
 // прокрутку при «назад» и перезагрузке ставит само приложение (иначе браузер возвращал прокрутку списка,
 // пока чтение ещё видно, и место чтения перезаписывалось чужим аятом)
 if ("scrollRestoration" in history) history.scrollRestoration = "manual";
@@ -283,6 +284,27 @@ function applyTheme() {
   $("#themeSeg").value = dark ? "dark" : "light";
   $("#arSizeOut").textContent = Math.round(ls.get("fontSize", "1") * 100) + "%";
   $("#trSizeOut").textContent = Math.round(ls.get("trSize", "1") * 100) + "%";
+  applyZoom();
+}
+function applyZoom() {
+  const z = L.zoomVal(ls.get("uiZoom", 1), 0);
+  const eff = tabletUp() ? z : 1;
+  document.documentElement.style.setProperty("--zoom", String(eff));
+  document.documentElement.style.zoom = eff === 1 ? "" : String(eff);
+  const pct = Math.round(z * 100) + "%";
+  $$(".zoom-ctl").forEach(box => {
+    box.classList.toggle("active", z !== 1);
+    const v = box.querySelector(".zval"); if (v) v.textContent = pct;
+    const minus = box.querySelector('[data-zoom="-0.1"]'); if (minus) minus.disabled = z <= L.ZOOM_MIN;
+    const plus = box.querySelector('[data-zoom="0.1"]'); if (plus) plus.disabled = z >= L.ZOOM_MAX;
+  });
+}
+function stepZoom(delta) {
+  const cur = L.zoomVal(ls.get("uiZoom", 1), 0);
+  const next = delta === 0 ? 1 : L.zoomVal(cur, delta);
+  if (next === cur) return;
+  ls.set("uiZoom", next);
+  applyZoom();
 }
 function setArSize(v) {
   v = Math.min(2.2, Math.max(0.8, +(+v).toFixed(2)));
@@ -1866,6 +1888,11 @@ $("#readerPane").addEventListener("scroll", hideWord, { passive: true });
   $("#themeSeg").addEventListener("ionChange", e => { ls.set("dark", e.detail.value === "dark"); applyTheme(); });
   $("#settingsBtn").onclick = () => openModal("settings");
   $("#closeSettings").onclick = () => closeModal("settings");
+  document.addEventListener("click", e => {
+    const zb = e.target.closest("[data-zoom]");
+    if (zb) stepZoom(+zb.dataset.zoom);
+  });
+  window.matchMedia("(min-width: 768px)").addEventListener("change", applyZoom);
   $("#searchBtn").onclick = focusSearch;
   $("#arFont").addEventListener("ionChange", e => {
     const wasHafs = ls.get("arFont", "quran") === "hafs";

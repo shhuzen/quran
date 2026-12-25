@@ -95,7 +95,24 @@ svg.lucide { width: 20px; height: 20px; stroke-width: 1.9; flex: none; }
 .brand { display: flex; align-items: center; gap: 10px; color: inherit; text-decoration: none; min-width: 0; }
 .brand img { border-radius: 9px; flex: none; }
 .brand span { font-family: var(--sans); font-size: 18px; font-weight: 600; letter-spacing: -0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.top-actions { margin-left: auto; display: flex; gap: 2px; }
+.top-actions { margin-left: auto; display: flex; align-items: center; gap: 2px; }
+/* масштаб всей верстки: только на планшетах, ноутбуках и ПК (>= 768px) */
+.zoom-ctl { display: none; }
+@media (min-width: 768px) {
+  .zoom-ctl { display: inline-flex; align-items: center; height: 36px; border-radius: 10px;
+    border: 1px solid var(--line); background: var(--surface-2); padding: 2px; gap: 1px; margin-right: 4px; flex: none; }
+  .zoom-ctl.active { border-color: var(--ring); }
+  .zoom-ctl .zbtn { width: 30px; height: 30px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center;
+    color: var(--muted); transition: background .12s, color .12s, opacity .12s; }
+  .zoom-ctl .zbtn:hover:not(:disabled) { background: var(--hover); color: var(--strong); }
+  .zoom-ctl .zbtn:disabled { opacity: .32; cursor: default; }
+  .zoom-ctl .zbtn svg.lucide { width: 15px; height: 15px; }
+  .zoom-ctl .zval { min-width: 46px; height: 30px; padding: 0 5px; border-radius: 8px;
+    font: 500 12.5px/1 var(--mono); font-variant-numeric: tabular-nums; color: var(--muted); transition: background .12s, color .12s; }
+  .zoom-ctl .zval:hover { background: var(--hover); color: var(--strong); }
+  .zoom-ctl.active .zval { color: var(--strong); font-weight: 600; }
+}
+@media (min-width: 1024px) { .zoom-ctl.zoom-tablet { display: none; } }
 
 /* ---------- раскладка ---------- */
 .layout { max-width: 1680px; margin: 0 auto; }
@@ -145,7 +162,7 @@ html.dark #seg ion-segment-button { --indicator-color: #262626; }
 }
 /* десктоп: рельс разделов | список | чтение */
 @media (min-width: 1024px) {
-  .layout { display: grid; grid-template-columns: var(--rail) var(--list) minmax(0, 1fr); height: calc(100dvh - var(--top)); }
+  .layout { display: grid; grid-template-columns: var(--rail) var(--list) minmax(0, 1fr); height: calc(100dvh / var(--zoom, 1) - var(--top)); }
   ion-tab-bar.tabs { flex-direction: column; justify-content: flex-start; height: auto; padding: 14px 8px; gap: 6px;
     --background: transparent; --border: 0; border-right: 1px solid var(--line); }
   ion-tab-button.tab { flex: none; width: 100%; max-width: none; height: 66px; border-radius: 12px; transition: background .15s; }

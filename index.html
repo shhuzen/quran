@@ -43,7 +43,7 @@
 <script type="module" src="vendor/ionic/dist/ionic.esm.js"></script>
 <script nomodule src="vendor/ionic/dist/ionic.js"></script>
 <link rel="stylesheet" href="vendor/ionic/css/core.css">
-<link rel="stylesheet" href="style.css?v=47">
+<link rel="stylesheet" href="style.css?v=48">
 </head>
 <body>
 <a class="skip" href="#readerPane">К тексту</a>
@@ -55,6 +55,11 @@
       <span>Священный Куран</span>
     </a>
     <div class="top-actions">
+      <div class="zoom-ctl" role="group" aria-label="Масштаб интерфейса">
+        <button class="zbtn" data-zoom="-0.1" title="Уменьшить масштаб" aria-label="Уменьшить масштаб"><i data-lucide="minus"></i></button>
+        <button class="zval" data-zoom="0" title="Сбросить масштаб (100%)" aria-label="Сбросить масштаб">100%</button>
+        <button class="zbtn" data-zoom="0.1" title="Увеличить масштаб" aria-label="Увеличить масштаб"><i data-lucide="plus"></i></button>
+      </div>
       <button id="searchBtn" class="ibtn hide-sm" title="Поиск (Ctrl+K)" aria-label="Поиск"><i data-lucide="search"></i></button>
       <button id="themeBtn" class="ibtn" title="Сменить тему" aria-label="Сменить тему"><i data-lucide="sun"></i></button>
       <button id="settingsBtn" class="ibtn" title="Настройки" aria-label="Настройки"><i data-lucide="settings-2"></i></button>
@@ -152,6 +157,11 @@
         </button>
         <button id="nextSurahTop" class="ibtn" title="Следующая сура (→)" aria-label="Следующая сура"><i data-lucide="chevron-right"></i></button>
         <span class="readbar-sep"></span>
+        <div class="zoom-ctl zoom-tablet" role="group" aria-label="Масштаб интерфейса">
+          <button class="zbtn" data-zoom="-0.1" title="Уменьшить масштаб" aria-label="Уменьшить масштаб"><i data-lucide="minus"></i></button>
+          <button class="zval" data-zoom="0" title="Сбросить масштаб (100%)" aria-label="Сбросить масштаб">100%</button>
+          <button class="zbtn" data-zoom="0.1" title="Увеличить масштаб" aria-label="Увеличить масштаб"><i data-lucide="plus"></i></button>
+        </div>
         <button id="fMinus" class="ibtn txt hide-sm" title="Уменьшить арабский шрифт" aria-label="Уменьшить шрифт">A−</button>
         <button id="fPlus" class="ibtn txt hide-sm" title="Увеличить арабский шрифт" aria-label="Увеличить шрифт">A+</button>
         <button id="fabJump" class="ibtn" title="Перейти" aria-label="Перейти к суре, аяту, джузу или странице"><i data-lucide="locate-fixed"></i></button>
@@ -307,7 +317,7 @@
 
 <script src="lucide.min.js?v=3"></script>
 <script>window.QURAN_STATIC = true;</script>
-<script src="logic.js?v=47"></script>
-<script src="app.js?v=47"></script>
+<script src="logic.js?v=48"></script>
+<script src="app.js?v=48"></script>
 </body>
 </html>
