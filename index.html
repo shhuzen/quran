@@ -43,7 +43,7 @@
 <script type="module" src="vendor/ionic/dist/ionic.esm.js"></script>
 <script nomodule src="vendor/ionic/dist/ionic.js"></script>
 <link rel="stylesheet" href="vendor/ionic/css/core.css">
-<link rel="stylesheet" href="style.css?v=53">
+<link rel="stylesheet" href="style.css?v=55">
 </head>
 <body>
 <a class="skip" href="#readerPane">К тексту</a>
@@ -297,6 +297,12 @@
       </select>
       <button id="stopBtn" class="ibtn" title="Остановить и закрыть" aria-label="Остановить"><i data-lucide="x"></i></button>
     </div>
+    <div id="playerModes" class="player-modes" role="toolbar" aria-label="Режим озвучки" hidden>
+      <button class="pm-btn" data-amode="ar" type="button">Арабский</button>
+      <button class="pm-btn" data-amode="ar+ru" type="button">Араб. + Рус.</button>
+      <button class="pm-btn" data-amode="ru" type="button">Русский</button>
+      <button class="pm-btn pm-tf" data-atf="1" type="button" title="Зачитывать тафсир после перевода">+ Тафсир</button>
+    </div>
     <div class="player-ctl">
       <button id="loopBtn" class="pbtn" title="Повторять аят" aria-label="Повторять аят" aria-pressed="false"><i data-lucide="repeat-1"></i></button>
       <button id="prevAyah" class="pbtn" title="Предыдущий аят" aria-label="Предыдущий аят"><i data-lucide="skip-back"></i></button>
@@ -312,7 +318,7 @@
 
 <script src="lucide.min.js?v=3"></script>
 <script>window.QURAN_STATIC = true;</script>
-<script src="logic.js?v=53"></script>
-<script src="app.js?v=53"></script>
+<script src="logic.js?v=55"></script>
+<script src="app.js?v=55"></script>
 </body>
 </html>

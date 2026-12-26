@@ -49,7 +49,14 @@ const bms = () => ls.get("bm", []);
 const state = { surahs: [], tag: "", query: "", surah: null, intro: [], introI: 0, juz: [], pages: [], names99: null, namesQ: "", namesLang: "ru", loop: false, savedFilter: "all" };
 const surahCache = new Map();
 const player = $("#player");
-let playlist = [], pi = -1, playSurahInfo = null;
+let playlist = [], playQueue = [], qi = -1, pi = -1, playSurahInfo = null;
+// Базовый URL русской озвучки (tr/SSSAAA.mp3 и tf/SSSAAA.mp3). Пока пусто - кнопки скрыты;
+// для локального теста можно передать ?ruAudio=http://127.0.0.1:18080/tts в URL.
+const RU_AUDIO_BASE = new URLSearchParams(location.search).get("ruAudio") || "";
+const hasRuAudio = () => !!RU_AUDIO_BASE;
+const audioMode = () => hasRuAudio() ? (L.AUDIO_MODES.includes(ls.get("audioMode", "ar")) ? ls.get("audioMode", "ar") : "ar") : "ar";
+const audioWithTf = () => hasRuAudio() && !!ls.get("audioTf", true);
+const curStep = () => playQueue[qi] || null;
 let openToken = 0, searchToken = 0, pushedReading = false;
 
 // Статическая версия (GitHub Pages, tools/build_static.py): ответы API лежат файлами api/*.json,
@@ -696,8 +703,16 @@ async function doSearch(q) {
 }
 
 // ---------- чтение суры ----------
-function markTf(t) {
-  return L.tafsirRuns(t).map(r => r.kind === "plain" ? esc(r.text) : `<span class="${r.kind}">${esc(r.text)}</span>`).join("");
+function ruWrap(text, counter) {
+  if (!hasRuAudio()) return esc(text);
+  const { tokens, nextIdx } = L.ruTokens(text, counter.i);
+  counter.i = nextIdx;
+  return tokens.map(x => x.w < 0 ? esc(x.t) : `<span class="rw" data-rw="${x.w}">${esc(x.t)}</span>`).join("");
+}
+function trHtml(t) { return ruWrap(t, { i: 0 }); }
+function markTf(t, counter) {
+  const c = counter || { i: 0 };
+  return L.tafsirRuns(t).map(r => r.kind === "plain" ? ruWrap(r.text, c) : `<span class="${r.kind}">${ruWrap(r.text, c)}</span>`).join("");
 }
 // Арабские слова в <span class="w"> - нажатие или выделение показывает их место в нашем переводе (a.w)
 function arHtml(a) {
@@ -716,7 +731,7 @@ let wordTip = null;
 function hideWord() {
   if (!wordTip) return;
   wordTip.remove(); wordTip = null;
-  $$(".ayah .tr.hl").forEach(p => { p.classList.remove("hl"); p.textContent = p.dataset.plain; });
+  $$(".ayah .tr.hl").forEach(p => { p.classList.remove("hl"); p.innerHTML = trHtml(p.dataset.plain); });
   $$(".ar .w.on").forEach(x => x.classList.remove("on"));
 }
 function showWord(art, idxs) {
@@ -774,14 +789,15 @@ document.addEventListener("click", e => {
 });
 window.addEventListener("resize", hideWord);
 window.addEventListener("scroll", hideWord, { passive: true });
-function tafsirHtml(t) {
+function tafsirHtml(t, ayahNum) {
   const paras = L.tafsirParas(t);
   const note = L.tafsirOtherNote(t);
   const long = t.length > 700;
+  const counter = { i: 0 };
   return `<div class="tf${long ? " clamp" : ""}">
-    <div class="tf-label">${svg("book-marked")}Тафсир Ибн Аби Хатима</div>
+    <div class="tf-label">${svg("book-marked")}Тафсир Ибн Аби Хатима${hasRuAudio() ? `<button class="tf-play" data-play-tf="${ayahNum}" type="button" title="Слушать тафсир">${svg("volume-2")}Слушать</button>` : ""}</div>
     ${note ? `<div class="tf-note">${esc(note)}</div>` : ""}
-    <div class="tf-body">${paras.map(p => `<p>${markTf(p)}</p>`).join("")}</div>
+    <div class="tf-body">${paras.map(p => `<p>${markTf(p, counter)}</p>`).join("")}</div>
     ${long ? `<button class="tf-more">${svg("chevron-down")}Читать полностью</button>` : ""}
   </div>`;
 }
@@ -805,9 +821,9 @@ function ayahHtml(n, a, bm) {
     </div>
     <div class="ar" lang="ar" dir="rtl">${arHtml(a)}<span class="ae">${arDigits(a.number)}</span></div>
     ${a.tr ? `<p class="tr-op">${esc(a.tr)}</p>` : ""}
-    <p class="tr">${a.translation ? esc(a.translation) : `<span class="muted">Перевода этого аята нет в источнике.</span>`}</p>
+    <p class="tr">${a.translation ? trHtml(a.translation) : `<span class="muted">Перевода этого аята нет в источнике.</span>`}</p>
     ${noteHtml(key)}
-    ${a.tafsir ? tafsirHtml(a.tafsir) : ""}
+    ${a.tafsir ? tafsirHtml(a.tafsir, a.number) : ""}
   </article>`;
 }
 function range(vals, label) {
@@ -1051,20 +1067,44 @@ function audioSessionPlayback() {
   try { if (navigator.audioSession && navigator.audioSession.type !== "playback") navigator.audioSession.type = "playback"; } catch { /* старый Safari: API нет */ }
 }
 let audioMirror = false;
-function startPlaylist(surah, idx) {
+function startPlaylist(surah, idx, startStage = null) {
   playlist = surah.ayahs; playSurahInfo = { number: surah.number, translation: surah.translation };
-  playAt(idx);
+  if (startStage === "tf" && hasRuAudio() && playlist[idx] && playlist[idx].tafsir) {
+    playQueue = [{ idx, number: playlist[idx].number, stage: "tf" }];
+    playStep(0);
+    return;
+  }
+  playQueue = L.buildAudioQueue(playlist, audioMode(), audioWithTf(), hasRuAudio());
+  let k = idx === 0 && !startStage && playQueue[0] && playQueue[0].stage === "surah"
+    ? 0
+    : playQueue.findIndex(x => x.idx === idx && x.stage !== "surah" && (!startStage || x.stage === startStage));
+  if (k < 0) k = playQueue.findIndex(x => x.idx >= idx && x.stage !== "surah");
+  if (k < 0) k = 0;
+  playStep(k);
 }
-function playAt(idx) {
-  if (idx < 0 || idx >= playlist.length) return;
-  pi = idx;
+function playStep(k) {
+  if (k < 0 || k >= playQueue.length) return;
+  qi = k;
+  const st = playQueue[qi];
+  pi = st.idx;
   audioSessionPlayback();
-  player.src = L.audioUrl(reciter(), playSurahInfo.number, playlist[pi].number, audioMirror);
+  if (st.stage === "ar") {
+    player.src = L.audioUrl(reciter(), playSurahInfo.number, st.number, audioMirror);
+    prepWords();
+  } else {
+    player.src = L.ruAudioUrl(RU_AUDIO_BASE, st.stage, playSurahInfo.number, st.number);
+    prepWords();
+  }
   player.playbackRate = L.speedVal($("#speedSel").value);
   player.play().catch(e => { if (e && e.name !== "AbortError") toast("Не удалось включить звук. Нажмите ▶ ещё раз."); });
-  prepWords();
   markPlaying(true);
   updateBar();
+}
+function playAt(idx) {
+  if (!playSurahInfo || !playlist.length) return;
+  const k = playQueue.findIndex(x => x.idx === idx);
+  if (k >= 0) playStep(k);
+  else startPlaylist({ ...playSurahInfo, ayahs: playlist }, idx);
 }
 // Подсветка слова, которое сейчас читает чтец: время слов с Quran.com (L.QC_RECITATIONS, 12 чтецов),
 // грузится по одной суре только во время воспроизведения; без сети или у других чтецов просто не подсвечивается
@@ -1081,14 +1121,32 @@ function loadSegs(folder, surah) {
   }
   return segCache.get(k);
 }
+// Пословные тайминги русской озвучки (timings/SSS.json -> { tr: { "7": [[idx, ms1, ms2], ...] }, tf: { ... } })
+const ruSegCache = new Map();
+function loadRuSegs(surah) {
+  const url = L.ruAudioUrl(RU_AUDIO_BASE, "timings", surah);
+  if (!url) return Promise.resolve(null);
+  const k = `${RU_AUDIO_BASE}:${surah}`;
+  if (!ruSegCache.has(k)) {
+    ruSegCache.set(k, fetch(url)
+      .then(r => r.ok ? r.json() : Promise.reject(new Error(String(r.status))))
+      .catch(() => { ruSegCache.delete(k); return null; }));
+  }
+  return ruSegCache.get(k);
+}
 let curSegs = null, wordRaf = 0, litKey = "";
 function setLitWord(i) {
-  const a = playlist[pi];
-  const key = a && i >= 0 && state.surah && playSurahInfo && playSurahInfo.number === state.surah.number ? `${a.number}:${i}` : "";
+  const st = curStep();
+  const a = st ? playlist[st.idx] : null;
+  const key = st && a && i >= 0 && state.surah && playSurahInfo && playSurahInfo.number === state.surah.number ? `${st.stage}:${a.number}:${i}` : "";
   if (key === litKey) return;
   litKey = key;
-  $$("#ayahs .ar .w.rd").forEach(x => x.classList.remove("rd"));
-  if (key) { const el = $(`#ayah-${a.number} .ar .w[data-w="${i}"]`); if (el) el.classList.add("rd"); }
+  $$("#ayahs .ar .w.rd, #ayahs .rw.rd").forEach(x => x.classList.remove("rd"));
+  if (!key) return;
+  const sel = st.stage === "ar" ? `#ayah-${a.number} .ar .w[data-w="${i}"]`
+    : (st.stage === "tr" ? `#ayah-${a.number} .tr .rw[data-rw="${i}"]`
+      : (st.stage === "tf" ? `#ayah-${a.number} .tf .rw[data-rw="${i}"]` : ""));
+  if (sel) { const el = $(sel); if (el) el.classList.add("rd"); }
 }
 function wordTick() {
   wordRaf = 0;
@@ -1099,65 +1157,130 @@ function wordTick() {
 function startWordTick() { if (!wordRaf && curSegs && !player.paused) wordRaf = requestAnimationFrame(wordTick); }
 function prepWords() {
   curSegs = null; setLitWord(-1);
-  const a = playlist[pi];
-  if (!a || !ls.get("hlWord", true)) return;
-  const want = `${reciter()}:${playSurahInfo.number}:${a.number}`;
-  loadSegs(reciter(), playSurahInfo.number).then(m => {
-    const now = playlist[pi];
-    if (!m || !now || `${reciter()}:${playSurahInfo.number}:${now.number}` !== want) return;
-    curSegs = m[now.number] || null;
-    startWordTick();
-  });
+  const st = curStep();
+  const a = st ? playlist[st.idx] : null;
+  if (!st || !a || !ls.get("hlWord", true) || st.stage === "surah") return;
+  if (st.stage === "ar") {
+    const want = `ar:${reciter()}:${playSurahInfo.number}:${a.number}`;
+    loadSegs(reciter(), playSurahInfo.number).then(m => {
+      const now = curStep();
+      if (!m || !now || `ar:${reciter()}:${playSurahInfo.number}:${now.number}` !== want) return;
+      curSegs = m[now.number] || null;
+      startWordTick();
+    });
+  } else {
+    const want = `${st.stage}:${playSurahInfo.number}:${a.number}`;
+    loadRuSegs(playSurahInfo.number).then(m => {
+      const now = curStep();
+      if (!m || !now || `${now.stage}:${playSurahInfo.number}:${now.number}` !== want) return;
+      const map = m[now.stage];
+      curSegs = (map && map[String(now.number)]) || null;
+      startWordTick();
+    });
+  }
 }
 player.addEventListener("playing", startWordTick);
 function stopPlayer() {
   player.pause(); player.removeAttribute("src"); player.load();
-  pi = -1; playlist = []; playSurahInfo = null; state.loop = false;
+  qi = -1; pi = -1; playQueue = []; playlist = []; playSurahInfo = null; state.loop = false;
   curSegs = null; setLitWord(-1);
   markPlaying(); updateBar();
 }
 function markPlaying(scroll) {
-  const a = playlist[pi];
+  const st = curStep();
+  const a = st ? playlist[st.idx] : null;
   const here = a && state.surah && playSurahInfo && playSurahInfo.number === state.surah.number;
-  $$("#ayahs .ayah.playing").forEach(el => { if (!here || +el.dataset.a !== a.number) el.classList.remove("playing"); });
+  $$("#ayahs .ayah.playing").forEach(el => {
+    if (!here || +el.dataset.a !== a.number) { el.classList.remove("playing"); el.removeAttribute("data-stage"); }
+  });
   $$("#ayahs .rep.on").forEach(el => el.classList.remove("on"));
   if (!here) return;
   const el = $("#ayah-" + a.number);
   if (!el) return;
   el.classList.add("playing");
+  el.dataset.stage = st.stage;
+  if (st.stage === "tf") {
+    const tf = el.querySelector(".tf.clamp");
+    if (tf) {
+      tf.classList.remove("clamp");
+      const mb = tf.querySelector(".tf-more");
+      if (mb) mb.innerHTML = svg("chevron-up") + "Свернуть";
+    }
+  }
   const rep = el.querySelector(".rep");
   if (rep) rep.classList.toggle("on", state.loop);
   if (scroll && ls.get("autoScroll", true)) el.scrollIntoView({ behavior: "smooth", block: "center" });
 }
+const STAGE_LABEL = { surah: " (название суры)", ar: "", tr: " (перевод)", tf: " (тафсир)" };
+function syncPlayerModes() {
+  const box = $("#playerModes");
+  if (!box) return;
+  box.hidden = !hasRuAudio();
+  if (!hasRuAudio()) return;
+  const m = audioMode(), tf = audioWithTf();
+  box.querySelectorAll("[data-amode]").forEach(b => b.classList.toggle("on", b.dataset.amode === m));
+  const tfb = box.querySelector("[data-atf]");
+  if (tfb) { tfb.hidden = m === "ar"; tfb.classList.toggle("on", tf); }
+}
+function syncMediaPosition() {
+  if (!("mediaSession" in navigator) || !navigator.mediaSession.setPositionState) return;
+  if (!player.duration || !Number.isFinite(player.duration)) return;
+  try {
+    navigator.mediaSession.setPositionState({
+      duration: player.duration,
+      playbackRate: player.playbackRate || 1,
+      position: Math.min(player.currentTime || 0, player.duration),
+    });
+  } catch { /* игнорируем при смене трека */ }
+}
 function updateBar() {
-  const a = playlist[pi];
+  const st = curStep();
+  const a = st ? playlist[st.idx] : null;
   $("#playerBar").hidden = !a;
   document.body.classList.toggle("playing", !!a);
-  if (a) $("#nowPlaying").textContent = `${playSurahInfo.number}. ${playSurahInfo.translation} - аят ${a.number}`;
+  syncPlayerModes();
+  const suf = st ? (STAGE_LABEL[st.stage] || "") : "";
+  if (a) $("#nowPlaying").textContent = st.stage === "surah"
+    ? `${playSurahInfo.number}. ${playSurahInfo.translation}`
+    : `${playSurahInfo.number}. ${playSurahInfo.translation} - аят ${a.number}${suf}`;
   $("#ppBtn").innerHTML = svg(player.paused ? "play" : "pause");
   $("#ppBtn").title = player.paused ? "Играть" : "Пауза";
   $("#loopBtn").classList.toggle("on", state.loop);
   $("#loopBtn").setAttribute("aria-pressed", String(state.loop));
-  $("#prevAyah").disabled = pi <= 0;
-  $("#nextAyah").disabled = pi < 0 || pi + 1 >= playlist.length;
-  if ("mediaSession" in navigator && a && window.MediaMetadata) {
-    navigator.mediaSession.metadata = new MediaMetadata({ title: `${playSurahInfo.translation}, аят ${a.number}`,
-      artist: $("#reciterSel").selectedOptions[0]?.textContent || "", album: "Священный Куран" });
+  $("#prevAyah").disabled = qi <= 0;
+  $("#nextAyah").disabled = qi < 0 || qi + 1 >= playQueue.length;
+  if ("mediaSession" in navigator) {
+    navigator.mediaSession.playbackState = !a ? "none" : (player.paused ? "paused" : "playing");
+    if (a && window.MediaMetadata) {
+      const artist = st.stage === "ar" ? ($("#reciterSel").selectedOptions[0]?.textContent || "") : "Русский перевод и тафсир";
+      navigator.mediaSession.metadata = new MediaMetadata({
+        title: `${playSurahInfo.translation}, аят ${a.number}${suf}`,
+        artist,
+        album: "Священный Куран",
+      });
+    }
   }
 }
 function setLoop(v) { state.loop = v; updateBar(); markPlaying(); }
-player.addEventListener("play", updateBar);
-player.addEventListener("pause", updateBar);
+player.addEventListener("play", () => { updateBar(); syncMediaPosition(); });
+player.addEventListener("pause", () => { updateBar(); syncMediaPosition(); });
+player.addEventListener("loadedmetadata", syncMediaPosition);
 player.addEventListener("ended", () => {
   if (state.loop) { player.currentTime = 0; player.play().catch(() => {}); return; }
-  if (pi + 1 < playlist.length) playAt(pi + 1);
+  if (qi + 1 < playQueue.length) playStep(qi + 1);
   else updateBar();
 });
 player.addEventListener("error", () => {
-  if (pi < 0 || !player.getAttribute("src")) return;
-  // основной сервер не ответил: тот же аят с зеркала, дальше играем с него
-  if (!audioMirror) { audioMirror = true; playAt(pi); return; }
-  if (pi >= 0 && player.getAttribute("src")) toast("Аудио этого чтеца сейчас недоступно. Выберите другого чтеца или проверьте интернет.", 4000);
+  const st = curStep();
+  if (!st || !player.getAttribute("src")) return;
+  if (st.stage === "ar") {
+    // основной сервер не ответил: тот же аят с зеркала, дальше играем с него
+    if (!audioMirror) { audioMirror = true; playStep(qi); return; }
+    toast("Аудио этого чтеца сейчас недоступно. Выберите другого чтеца или проверьте интернет.", 4000);
+  } else {
+    toast(`Русская озвучка для ${playSurahInfo.number}:${st.number} пока недоступна`, 3000);
+    if (qi + 1 < playQueue.length) playStep(qi + 1);
+  }
 });
 player.addEventListener("timeupdate", () => {
   if (player.duration) $("#prog").value = (player.currentTime / player.duration) * 100;
@@ -1902,6 +2025,8 @@ function bindEvents() {
       shareAyah(s, s.ayahs.find(x => x.number === +btn.dataset.sh));
     } else if (btn.classList.contains("more")) {
       ayahActions(+btn.dataset.more);
+    } else if (btn.classList.contains("tf-play")) {
+      startPlaylist(s, s.ayahs.findIndex(a => a.number === +btn.dataset.playTf), "tf");
     } else if (btn.classList.contains("tf-more")) {
       const tf = btn.closest(".tf");
       const open = tf.classList.toggle("clamp") === false;
@@ -1911,10 +2036,25 @@ function bindEvents() {
   };
   $("#playSurah").onclick = () => { if (state.surah) startPlaylist(state.surah, Math.max(0, (curAyah || 1) - 1)); };
   $("#stopBtn").onclick = stopPlayer;
-  $("#ppBtn").onclick = () => { if (player.ended) playAt(pi); else if (player.paused) player.play().catch(() => {}); else player.pause(); };
+  $("#ppBtn").onclick = () => { if (player.ended) playStep(qi); else if (player.paused) player.play().catch(() => {}); else player.pause(); };
   $("#loopBtn").onclick = () => setLoop(!state.loop);
-  $("#nextAyah").onclick = () => { if (pi + 1 < playlist.length) playAt(pi + 1); };
-  $("#prevAyah").onclick = () => { if (player.currentTime > 3) player.currentTime = 0; else if (pi > 0) playAt(pi - 1); };
+  $("#nextAyah").onclick = () => { if (qi + 1 < playQueue.length) playStep(qi + 1); };
+  $("#prevAyah").onclick = () => { if (player.currentTime > 3) player.currentTime = 0; else if (qi > 0) playStep(qi - 1); };
+  if ($("#playerModes")) $("#playerModes").onclick = e => {
+    const mb = e.target.closest("[data-amode]");
+    if (mb) {
+      ls.set("audioMode", mb.dataset.amode);
+      if (playSurahInfo && playlist.length) startPlaylist({ ...playSurahInfo, ayahs: playlist }, Math.max(0, pi));
+      else syncPlayerModes();
+      return;
+    }
+    const tb = e.target.closest("[data-atf]");
+    if (tb) {
+      ls.set("audioTf", !audioWithTf());
+      if (playSurahInfo && playlist.length) startPlaylist({ ...playSurahInfo, ayahs: playlist }, Math.max(0, pi));
+      else syncPlayerModes();
+    }
+  };
   $("#speedSel").onchange = e => { player.playbackRate = L.speedVal(e.target.value); ls.set("speed", e.target.value); };
   $("#prog").oninput = e => { if (player.duration) player.currentTime = e.target.value / 100 * player.duration; };
   if ("mediaSession" in navigator) {

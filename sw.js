@@ -4,10 +4,11 @@
 // sw.js?static=1 - статическая версия, где API лежит файлами api/*.json.
 // Имена кэшей с префиксом "quran-": на shhuzen.github.io Cache Storage общий с другими сайтами,
 // при обновлении удаляются только старые кэши Курана.
-const VERSION = "quran-53";
+const VERSION = "quran-55";
+const VENDOR_CACHE = "quran-vendor-1";
 const STATIC = new URL(location.href).searchParams.has("static");
 const API = ["surahs", "juz", "pages", "reciters", "intro", "names99"].map(n => STATIC ? `api/${n}.json` : `api/${n}`);
-const SHELL = ["./", "index.html", "style.css?v=53", "app.js?v=53", "logic.js?v=53", "lucide.min.js?v=3",
+const SHELL = ["./", "index.html", "style.css?v=55", "app.js?v=55", "logic.js?v=55", "lucide.min.js?v=3",
   "vendor/ionic/dist/ionic.esm.js", "vendor/ionic/css/core.css", "vendor/telegram-web-app.js",
   "manifest.webmanifest", "icon.svg?v=3", "icons/icon-192.png", "icons/icon-512.png", ...API];
 const VENDOR = new URL("vendor/", location.href).pathname;
@@ -17,7 +18,7 @@ self.addEventListener("install", e => {
 });
 self.addEventListener("activate", e => {
   e.waitUntil(caches.keys()
-    .then(ks => Promise.all(ks.filter(k => k !== VERSION && /^(quran-\d+|q\d+)$/.test(k)).map(k => caches.delete(k))))
+    .then(ks => Promise.all(ks.filter(k => k !== VERSION && k !== VENDOR_CACHE && /^(quran-\d+|q\d+)$/.test(k)).map(k => caches.delete(k))))
     .then(() => self.clients.claim()));
 });
 
@@ -37,8 +38,8 @@ async function networkFirst(req) {
     throw err;
   }
 }
-async function cacheFirst(req) {
-  const cache = await caches.open(VERSION);
+async function cacheFirst(req, cacheName = VERSION) {
+  const cache = await caches.open(cacheName);
   const hit = await cache.match(req);
   if (hit) return hit;
   const r = await fetch(req);
@@ -72,8 +73,8 @@ self.addEventListener("fetch", e => {
   const req = e.request;
   if (req.method !== "GET") return;
   const url = new URL(req.url);
-  // Ionic и Telegram SDK в vendor/ не меняются между версиями: сначала кэш, включая лениво подгружаемые части
-  if (url.origin === location.origin && url.pathname.startsWith(VENDOR)) { e.respondWith(cacheFirst(req)); return; }
+  // Ionic и Telegram SDK в vendor/ не меняются между версиями: постоянный кэш VENDOR_CACHE
+  if (url.origin === location.origin && url.pathname.startsWith(VENDOR)) { e.respondWith(cacheFirst(req, VENDOR_CACHE)); return; }
   if (url.origin === location.origin) { e.respondWith(networkFirst(req)); return; }
   if (url.hostname === "fonts.googleapis.com" || url.hostname === "fonts.gstatic.com") e.respondWith(cacheFirst(req));
 });

@@ -88,7 +88,7 @@ svg.lucide { width: 20px; height: 20px; stroke-width: 1.9; flex: none; }
 .btn svg.lucide { width: 18px; height: 18px; }
 
 /* ---------- шапка ---------- */
-.topbar { position: sticky; top: 0; z-index: 30; height: var(--top); background: var(--glass);
+.topbar { position: sticky; top: 0; z-index: 30; height: calc(var(--top) + env(safe-area-inset-top)); padding-top: env(safe-area-inset-top); background: var(--glass);
   -webkit-backdrop-filter: blur(16px) saturate(160%); backdrop-filter: blur(16px) saturate(160%);
   border-bottom: 1px solid var(--line); }
 .topbar-in { max-width: 1680px; margin: 0 auto; height: 100%; padding: 0 12px; display: flex; align-items: center; gap: 8px; }
@@ -139,6 +139,11 @@ svg.lucide { width: 20px; height: 20px; stroke-width: 1.9; flex: none; }
 .layout { max-width: 1680px; margin: 0 auto; }
 /* вкладки - ion-tab-bar: внизу на телефоне, рельс слева на десктопе; заливка иконки у выбранной вкладки, как в iOS */
 ion-tab-bar.tabs { --background: var(--glass); --border: 1px solid var(--line); --color: var(--muted); --color-selected: var(--strong); }
+/* защита от «голой строки текста» до гидрации Ionic или при обрыве сети на iPhone PWA */
+ion-tab-bar.tabs:not(.hydrated) { display: flex; align-items: center; justify-content: space-around; height: var(--tabbar, 54px);
+  padding-bottom: env(safe-area-inset-bottom); background: var(--glass); border-top: 1px solid var(--line); }
+ion-tab-bar.tabs:not(.hydrated) ion-tab-button.tab { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  color: var(--muted); font-size: 10.5px; text-align: center; }
 ion-tab-button.tab { --color: var(--muted); --color-selected: var(--strong); --ripple-color: transparent; min-width: 0; }
 ion-tab-button.tab ion-label { font-family: var(--sans); font-size: 11px; font-weight: 500; }
 ion-tab-button.tab ion-icon { font-size: 25px; }
@@ -164,7 +169,10 @@ html.dark #seg ion-segment-button { --indicator-color: #262626; }
   .readerpane { display: none; }
   body.reading .readerpane { display: block; }
   body.reading .listpane { display: none; }
-  @media (max-width: 767px) { body.reading .topbar { display: none; } }
+  @media (max-width: 767px) {
+    body.reading .topbar { display: none; }
+    .readbar { padding-top: calc(8px + env(safe-area-inset-top)); }
+  }
   #welcome { display: none; }
   /* короткие «Поиск» и «Закладки» не ниже экрана: иначе iOS Safari при переходе с длинного «Оглавления»
      выдвигает свою нижнюю панель, и наша панель вкладок прыгает вверх-вниз (lvh - высота при скрытой панели Safari) */
@@ -319,6 +327,12 @@ body:not(.show-tr) .ayah .tr-op { display: none; }
 body:not(.show-tf) .tf { display: none; }
 .tf-label { font: 600 12.5px/1 var(--sans); color: var(--muted); margin-bottom: 8px; display: flex; align-items: center; gap: 6px; }
 .tf-label svg.lucide { width: 15px; height: 15px; }
+.tf-play { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; font: 600 12px/1 var(--sans); color: var(--blue);
+  padding: 5px 9px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); transition: background .12s; }
+.tf-play:hover { background: var(--hover); }
+.tf-play svg.lucide { width: 14px; height: 14px; }
+.ayah.playing[data-stage="tr"] .tr { border-left: 3px solid var(--blue); padding: 4px 10px; border-radius: 6px; background: color-mix(in srgb, var(--blue) 8%, transparent); }
+.ayah.playing[data-stage="tf"] .tf { border-color: var(--blue); box-shadow: 0 0 0 1px color-mix(in srgb, var(--blue) 35%, transparent); }
 .tf-note { font-size: 12.5px; line-height: 1.45; color: var(--muted); margin: -2px 0 10px; }
 .tf-body p { margin: 0 0 .6em; }
 .tf-body p:last-child { margin-bottom: 0; }
@@ -501,6 +515,7 @@ ion-alert .danger { color: var(--c-rose) !important; }
 .ayah .ar .w { border-radius: 6px; transition: background .12s, color .12s; }
 @media (hover: hover) { .ayah .ar .w:hover { background: var(--hover); } }
 .ayah .ar .w.rd { color: var(--blue); }
+.ayah .rw.rd { color: var(--blue); background: color-mix(in srgb, var(--blue) 16%, transparent); border-radius: 4px; }
 .ayah .ar .w.on { background: color-mix(in srgb, var(--blue) 18%, transparent); color: var(--strong); }
 .ayah .tr mark { background: color-mix(in srgb, var(--blue) 20%, transparent); color: var(--strong); border-radius: 4px; padding: 0 2px; }
 .word-tip { position: fixed; z-index: 70; max-width: min(340px, calc(100vw - 16px)); padding: 8px 12px; border-radius: 12px;
@@ -558,6 +573,14 @@ ion-alert .danger { color: var(--c-rose) !important; }
 .name-ar { flex: none; font-family: var(--arfont), "Amiri Quran", serif; font-size: 23px; line-height: 1.7; color: var(--strong); direction: rtl; text-align: right; max-width: 46%; }
 .names-sources { margin-top: 14px; padding: 12px 14px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--line); font-size: 12.5px; color: var(--muted); line-height: 1.55; }
 .names-sources b { color: var(--text); display: block; margin-bottom: 4px; }
+
+.player-modes { display: flex; align-items: center; gap: 5px; margin: 6px 0 8px; flex-wrap: wrap; }
+.pm-btn { height: 28px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface-2);
+  font: 500 12px/1 var(--sans); color: var(--muted); transition: all .12s; }
+.pm-btn:hover { color: var(--strong); border-color: var(--ring); }
+.pm-btn.on { background: var(--inv); border-color: var(--inv); color: var(--on-inv); font-weight: 600; }
+.pm-btn.pm-tf { margin-left: auto; }
+.pm-btn.pm-tf[hidden] { display: none; }
 
 /* ---------- кнопка «Наверх» в чтении ---------- */
 .totop { position: fixed; right: 16px; bottom: calc(var(--tabbar, 0px) + 16px + env(safe-area-inset-bottom)); z-index: 39;

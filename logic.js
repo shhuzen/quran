@@ -342,6 +342,50 @@ function zoomVal(cur, delta = 0) {
   const base = Number.isFinite(v) ? v : 1;
   return Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round((base + delta) * 20) / 20));
 }
-const QuranLogic = { norm, filterSurahs, audioUrl, reciterId, nextIntroStep, toggleBm, speedVal, snippetHtml, parseRef, plural, fmtTime, searchRows, introBody, quoteRanges, arTokens, wbwPick, QC_RECITATIONS, parseSegments, segWord, FOLDER_COLORS, DEFAULT_FOLDERS, savedRows, newFolder, tafsirParas, tafsirRuns, tafsirOtherSources, tafsirOtherNote, paginateBlocks, filterNames99, ZOOM_MIN, ZOOM_MAX, zoomVal };
+// Русская озвучка (перевод tr/SSSAAA.mp3, тафсир tf/SSSAAA.mp3, название суры surah/SSS.mp3)
+const AUDIO_MODES = ["ar", "ar+ru", "ru"];
+function ruAudioUrl(base, kind, surah, ayah = 0) {
+  const b = String(base || "").replace(/\/+$/, "");
+  if (!b) return "";
+  const s = String(surah).padStart(3, "0");
+  if (kind === "surah") return `${b}/surah/${s}.mp3`;
+  if (kind === "timings") return `${b}/timings/${s}.json`;
+  if (kind !== "tr" && kind !== "tf") return "";
+  return `${b}/${kind}/${s}${String(ayah).padStart(3, "0")}.mp3`;
+}
+// Единый регекс токенизации русских слов (совпадает с пайплайном генерации timings/SSS.json)
+const RU_WORD_RE = /[А-Яа-яЁёA-Za-z0-9]+(?:[-'][А-Яа-яЁёA-Za-z0-9]+)*|ﷺ/g;
+// Разбивает текст на куски { t, w }, где w >= 0 - сквозной 0-based индекс слова, w = -1 - пробелы/знаки
+function ruTokens(text, startIdx = 0) {
+  const s = String(text || ""), out = [];
+  let at = 0, w = startIdx;
+  RU_WORD_RE.lastIndex = 0;
+  let m;
+  while ((m = RU_WORD_RE.exec(s))) {
+    if (m.index > at) out.push({ t: s.slice(at, m.index), w: -1 });
+    out.push({ t: m[0], w: w++ });
+    at = m.index + m[0].length;
+  }
+  if (at < s.length) out.push({ t: s.slice(at), w: -1 });
+  return { tokens: out, nextIdx: w };
+}
+// Строит плоскую очередь шагов { idx, number, stage: "surah"|"ar"|"tr"|"tf" } для суры в выбранном режиме
+function buildAudioQueue(ayahs, mode = "ar", withTafsir = false, withSurahTitle = false) {
+  const m = AUDIO_MODES.includes(mode) ? mode : "ar";
+  const out = [];
+  if (withSurahTitle && (m === "ar+ru" || m === "ru") && (ayahs || []).length) {
+    out.push({ idx: 0, number: 0, stage: "surah" });
+  }
+  for (let i = 0; i < (ayahs || []).length; i++) {
+    const a = ayahs[i];
+    if (m === "ar" || m === "ar+ru") out.push({ idx: i, number: a.number, stage: "ar" });
+    if (m === "ar+ru" || m === "ru") {
+      if (a.translation) out.push({ idx: i, number: a.number, stage: "tr" });
+      if (withTafsir && a.tafsir) out.push({ idx: i, number: a.number, stage: "tf" });
+    }
+  }
+  return out;
+}
+const QuranLogic = { norm, filterSurahs, audioUrl, reciterId, nextIntroStep, toggleBm, speedVal, snippetHtml, parseRef, plural, fmtTime, searchRows, introBody, quoteRanges, arTokens, wbwPick, QC_RECITATIONS, parseSegments, segWord, FOLDER_COLORS, DEFAULT_FOLDERS, savedRows, newFolder, tafsirParas, tafsirRuns, tafsirOtherSources, tafsirOtherNote, paginateBlocks, filterNames99, ZOOM_MIN, ZOOM_MAX, zoomVal, AUDIO_MODES, ruAudioUrl, ruTokens, buildAudioQueue };
 if (typeof window !== "undefined") window.QuranLogic = QuranLogic;
 if (typeof module !== "undefined") module.exports = QuranLogic;
