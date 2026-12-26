@@ -1209,7 +1209,7 @@ function markPlaying(scroll) {
   }
   const rep = el.querySelector(".rep");
   if (rep) rep.classList.toggle("on", state.loop);
-  if (scroll && ls.get("autoScroll", true)) el.scrollIntoView({ behavior: "smooth", block: "center" });
+  if (scroll && ls.get("autoScroll", true)) el.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 const STAGE_LABEL = { surah: " (название суры)", ar: "", tr: " (перевод)", tf: " (тафсир)" };
 function syncPlayerModes() {
