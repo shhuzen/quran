@@ -1233,6 +1233,56 @@ function syncMediaPosition() {
     });
   } catch { /* игнорируем при смене трека */ }
 }
+// Перетаскивание плеера (>= 768px): смещение в px от штатного места, запоминается, держится в пределах окна
+function playerDragOn() { return window.matchMedia("(min-width: 768px)").matches; }
+function setPlayerPos(x, y, save) {
+  const pi = $(".player-in"), bar = $("#playerBar");
+  if (!pi || !bar) return;
+  pi.style.setProperty("--pdx", x + "px"); pi.style.setProperty("--pdy", y + "px");
+  if (bar.hidden) return;
+  const r = pi.getBoundingClientRect(), m = 6;
+  let dx = 0, dy = 0;
+  if (r.left < m) dx = m - r.left; else if (r.right > innerWidth - m) dx = innerWidth - m - r.right;
+  if (r.top < m) dy = m - r.top; else if (r.bottom > innerHeight - m) dy = innerHeight - m - r.bottom;
+  if (dx || dy) { x += dx; y += dy; pi.style.setProperty("--pdx", x + "px"); pi.style.setProperty("--pdy", y + "px"); }
+  if (save) ls.set("playerPos", { x, y });
+  return { x, y };
+}
+function initPlayerDrag() {
+  const pi = $(".player-in");
+  if (!pi) return;
+  const apply = () => {
+    if (!playerDragOn()) { pi.style.removeProperty("--pdx"); pi.style.removeProperty("--pdy"); return; }
+    const p = ls.get("playerPos", null);
+    if (p) setPlayerPos(p.x || 0, p.y || 0, false);
+  };
+  let d = null;
+  pi.addEventListener("pointerdown", e => {
+    if (!playerDragOn() || e.button > 0 || e.target.closest("button, select, input, a")) return;
+    const cs = getComputedStyle(pi), tr = new DOMMatrixReadOnly(cs.transform === "none" ? undefined : cs.transform);
+    d = { id: e.pointerId, sx: e.clientX, sy: e.clientY, ox: tr.m41, oy: tr.m42 };
+    pi.setPointerCapture(e.pointerId);
+    document.body.classList.add("pdrag");
+  });
+  pi.addEventListener("pointermove", e => {
+    if (!d || e.pointerId !== d.id) return;
+    setPlayerPos(Math.round(d.ox + e.clientX - d.sx), Math.round(d.oy + e.clientY - d.sy), false);
+  });
+  const end = e => {
+    if (!d || e.pointerId !== d.id) return;
+    d = null; document.body.classList.remove("pdrag");
+    const cs = getComputedStyle(pi), tr = new DOMMatrixReadOnly(cs.transform === "none" ? undefined : cs.transform);
+    ls.set("playerPos", { x: Math.round(tr.m41), y: Math.round(tr.m42) });
+  };
+  pi.addEventListener("pointerup", end);
+  pi.addEventListener("pointercancel", end);
+  pi.addEventListener("dblclick", e => {
+    if (!playerDragOn() || e.target.closest("button, select, input, a")) return;
+    ls.set("playerPos", null); setPlayerPos(0, 0, false);
+  });
+  window.addEventListener("resize", apply);
+  apply();
+}
 function updateBar() {
   const st = curStep();
   const a = st ? playlist[st.idx] : null;
@@ -2036,6 +2086,7 @@ function bindEvents() {
   };
   $("#playSurah").onclick = () => { if (state.surah) startPlaylist(state.surah, Math.max(0, (curAyah || 1) - 1)); };
   $("#stopBtn").onclick = stopPlayer;
+  initPlayerDrag();
   $("#ppBtn").onclick = () => { if (player.ended) playStep(qi); else if (player.paused) player.play().catch(() => {}); else player.pause(); };
   $("#loopBtn").onclick = () => setLoop(!state.loop);
   $("#nextAyah").onclick = () => { if (qi + 1 < playQueue.length) playStep(qi + 1); };
