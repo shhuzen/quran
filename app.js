@@ -1896,7 +1896,7 @@ async function init() {
     state.pages = d; renderPages();
     $("#jumpPage").innerHTML = `<option value="">Выбрать страницу</option>` + d.map(p => `<option value="${p.page}">Стр. ${p.page}</option>`).join("");
   }).catch(() => renderPages());
-  $("#jumpSurah").innerHTML = state.surahs.map(s => `<option value="${s.number}">${s.number}. ${esc(s.translation)}</option>`).join("");
+  $("#jumpSurahList").innerHTML = state.surahs.map(s => `<option value="${s.number}. ${esc(s.translation)}"></option>`).join("");
 
   // настройки
   $("#speedSel").value = String(L.speedVal(ls.get("speed", "1")));
@@ -2198,7 +2198,7 @@ $("#readerPane").addEventListener("scroll", hideWord, { passive: true });
   $("#introClose").onclick = () => closeModal("view-intro");
 
   const openJump = () => {
-    $("#jumpSurah").value = String(state.surah ? state.surah.number : (lastPos() || { s: 1 }).s);
+    { const cs = state.surahs.find(x => x.number === (state.surah ? state.surah.number : (lastPos() || { s: 1 }).s)); $("#jumpSurah").value = cs ? `${cs.number}. ${cs.translation}` : ""; }
     syncJumpMax();
     $("#jumpN").value = "";
     $("#jumpJuz").value = ""; $("#jumpPage").value = "";
@@ -2214,15 +2214,27 @@ $("#readerPane").addEventListener("scroll", hideWord, { passive: true });
     if (desktop()) $("#readerPane").scrollTo({ top: 0, behavior: smooth }); else window.scrollTo({ top: 0, behavior: smooth });
     setChromeHidden(false);
   };
+  const jnorm = v => String(v || "").toLowerCase().replace(/[\u044a\u044c'`\u02bc\u2019\-\s]/g, "");
+  const jumpSurahNum = () => {
+    const raw = $("#jumpSurah").value.trim();
+    if (!raw) return 0;
+    const m = raw.match(/^(\d+)/);
+    if (m && state.surahs.some(x => x.number === +m[1])) return +m[1];
+    const q = jnorm(raw);
+    const al = x => jnorm(x.translation) + "|" + jnorm(x.translation).replace(/^(al|\u0430\u043b\u044c|\u0430\u043b\u044e|\u0430\u043b\u0438|\u0430\u043b)/, "") + "|" + jnorm(x.englishName) + (x.number === 3 ? "|\u0430\u043b\u0438\u0438\u043c\u0440\u0430\u043d|\u0430\u043b\u0438\u0438\u043c\u0440\u043e\u043d" : "");
+    const sw = x => al(x).split("|").some(v => v.startsWith(q));
+    const hit = state.surahs.find(x => jnorm(x.translation) === q) || state.surahs.find(sw) || state.surahs.find(x => al(x).includes(q));
+    return hit ? hit.number : 0;
+  };
   const syncJumpMax = () => {
-    const s = state.surahs.find(x => x.number === +$("#jumpSurah").value);
+    const s = state.surahs.find(x => x.number === jumpSurahNum());
     $("#jumpN").max = s ? s.numberOfAyahs : 286;
     $("#jumpN").placeholder = s ? `1-${s.numberOfAyahs}` : "1";
   };
-  $("#jumpSurah").onchange = syncJumpMax;
+  $("#jumpSurah").oninput = syncJumpMax; $("#jumpSurah").onchange = syncJumpMax; $("#jumpSurah").onfocus = e => e.target.select();
   $("#jumpClose").onclick = () => closeModal("jumpSheet");
   const jumpGo = () => {
-    const s = +$("#jumpSurah").value || (state.surah ? state.surah.number : 1);
+    const s = jumpSurahNum() || (state.surah ? state.surah.number : 1);
     const sur = state.surahs.find(x => x.number === s);
     let n = parseInt($("#jumpN").value, 10) || 1;
     if (sur && n > sur.numberOfAyahs) { toast(`В суре ${s} всего ${ayahsWord(sur.numberOfAyahs)}`); n = sur.numberOfAyahs; }
