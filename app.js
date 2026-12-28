@@ -1896,7 +1896,7 @@ async function init() {
     state.pages = d; renderPages();
     $("#jumpPage").innerHTML = `<option value="">Выбрать страницу</option>` + d.map(p => `<option value="${p.page}">Стр. ${p.page}</option>`).join("");
   }).catch(() => renderPages());
-  $("#jumpSurahList").innerHTML = state.surahs.map(s => `<option value="${s.number}. ${esc(s.translation)}"></option>`).join("");
+  
 
   // настройки
   $("#speedSel").value = String(L.speedVal(ls.get("speed", "1")));
@@ -2214,6 +2214,7 @@ $("#readerPane").addEventListener("scroll", hideWord, { passive: true });
     if (desktop()) $("#readerPane").scrollTo({ top: 0, behavior: smooth }); else window.scrollTo({ top: 0, behavior: smooth });
     setChromeHidden(false);
   };
+  let jumpAl = null, jumpSw = null;
   const jnorm = v => String(v || "").toLowerCase().replace(/[\u044a\u044c'`\u02bc\u2019\-\s]/g, "");
   const jumpSurahNum = () => {
     const raw = $("#jumpSurah").value.trim();
@@ -2224,6 +2225,7 @@ $("#readerPane").addEventListener("scroll", hideWord, { passive: true });
     const al = x => jnorm(x.translation) + "|" + jnorm(x.translation).replace(/^(al|\u0430\u043b\u044c|\u0430\u043b\u044e|\u0430\u043b\u0438|\u0430\u043b)/, "") + "|" + jnorm(x.englishName) + (x.number === 3 ? "|\u0430\u043b\u0438\u0438\u043c\u0440\u0430\u043d|\u0430\u043b\u0438\u0438\u043c\u0440\u043e\u043d" : "");
     const sw = x => al(x).split("|").some(v => v.startsWith(q));
     const hit = state.surahs.find(x => jnorm(x.translation) === q) || state.surahs.find(sw) || state.surahs.find(x => al(x).includes(q));
+    jumpAl = al; jumpSw = sw;
     return hit ? hit.number : 0;
   };
   const syncJumpMax = () => {
@@ -2231,7 +2233,38 @@ $("#readerPane").addEventListener("scroll", hideWord, { passive: true });
     $("#jumpN").max = s ? s.numberOfAyahs : 286;
     $("#jumpN").placeholder = s ? `1-${s.numberOfAyahs}` : "1";
   };
-  $("#jumpSurah").oninput = syncJumpMax; $("#jumpSurah").onchange = syncJumpMax; $("#jumpSurah").onfocus = e => e.target.select();
+  const jmenu = $("#jumpSurahMenu"), jinp = $("#jumpSurah");
+  let jsel = -1;
+  const jshow = (on) => { jmenu.hidden = !on; jinp.setAttribute("aria-expanded", on ? "true" : "false"); };
+  const jpick = (n) => { const s = state.surahs.find(x => x.number === n); if (!s) return; jinp.value = `${s.number}. ${s.translation}`; jshow(false); syncJumpMax(); $("#jumpN").focus(); };
+  const jrender = (all) => {
+    const raw = jinp.value.trim(); const q = all ? "" : jnorm(raw.replace(/^\d+\.\s*/, ""));
+    const num = /^\d+$/.test(raw) ? raw : "";
+    if (!jumpAl) jumpSurahNum();
+    let list = state.surahs.filter(x => !q && !num ? true : (num ? String(x.number).startsWith(num) : jumpAl(x).includes(q)));
+    if (q && jumpSw) list.sort((a, b) => (jumpSw(b) ? 1 : 0) - (jumpSw(a) ? 1 : 0));
+    jsel = list.length ? 0 : -1;
+    jmenu.innerHTML = list.length ? list.map((s, i) => `<button type="button" role="option" data-n="${s.number}" class="${i === 0 ? "on" : ""}"><b>${s.number}</b>${esc(s.translation)}<small>${ayahsWord(s.numberOfAyahs)}</small></button>`).join("") : `<div class="empty">Ничего не найдено</div>`;
+    jshow(true);
+    const cur = jmenu.querySelector(".on"); if (cur) cur.scrollIntoView({ block: "nearest" });
+  };
+  jmenu.onmousedown = e => e.preventDefault();
+  jmenu.onclick = e => { const b = e.target.closest("button[data-n]"); if (b) jpick(+b.dataset.n); };
+  jinp.oninput = () => { syncJumpMax(); jrender(false); };
+  jinp.onchange = syncJumpMax;
+  jinp.onfocus = e => { e.target.select(); jrender(true); };
+  jinp.onblur = () => setTimeout(() => jshow(false), 120);
+  jinp.onkeydown = e => {
+    const items = [...jmenu.querySelectorAll("button[data-n]")];
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      if (jmenu.hidden) jrender(false);
+      e.preventDefault(); if (!items.length) return;
+      jsel = (jsel + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
+      items.forEach((b, i) => b.classList.toggle("on", i === jsel)); items[jsel].scrollIntoView({ block: "nearest" });
+    } else if (e.key === "Enter") {
+      if (!jmenu.hidden && items[jsel]) { e.preventDefault(); jpick(+items[jsel].dataset.n); }
+    } else if (e.key === "Escape" && !jmenu.hidden) { e.stopPropagation(); jshow(false); }
+  };
   $("#jumpClose").onclick = () => closeModal("jumpSheet");
   const jumpGo = () => {
     const s = jumpSurahNum() || (state.surah ? state.surah.number : 1);

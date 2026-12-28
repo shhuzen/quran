@@ -43,7 +43,7 @@
 <script type="module" src="vendor/ionic/dist/ionic.esm.js"></script>
 <script nomodule src="vendor/ionic/dist/ionic.js"></script>
 <link rel="stylesheet" href="vendor/ionic/css/core.css">
-<link rel="stylesheet" href="style.css?v=59">
+<link rel="stylesheet" href="style.css?v=60">
 </head>
 <body>
 <a class="skip" href="#readerPane">К тексту</a>
@@ -271,9 +271,10 @@
       <button id="jumpClose" class="ibtn" title="Закрыть" aria-label="Закрыть"><i data-lucide="x"></i></button>
     </div>
     <div class="jumprow">
-      <label class="field col grow"><span>Сура</span><input id="jumpSurah" list="jumpSurahList" autocomplete="off" placeholder="Название или номер" inputmode="search"><datalist id="jumpSurahList"></datalist></label>
+      <label class="field col grow"><span>Сура</span><input id="jumpSurah" autocomplete="off" placeholder="Название или номер" inputmode="search" role="combobox" aria-expanded="false" aria-controls="jumpSurahMenu"></label>
       <label class="field col"><span>Аят</span><input id="jumpN" type="number" min="1" inputmode="numeric" placeholder="1"></label>
     </div>
+    <div id="jumpSurahMenu" class="jmenu" role="listbox" hidden></div>
     <button id="jumpGo" class="btn primary block">Открыть аят</button>
     <div class="jumprow">
       <label class="field col grow"><span>Джуз</span><select id="jumpJuz"></select></label>
@@ -318,7 +319,7 @@
 
 <script src="lucide.min.js?v=3"></script>
 <script>window.QURAN_STATIC = true;</script>
-<script src="logic.js?v=59"></script>
-<script src="app.js?v=59"></script>
+<script src="logic.js?v=60"></script>
+<script src="app.js?v=60"></script>
 </body>
 </html>
