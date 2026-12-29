@@ -1013,7 +1013,7 @@ function setChromeHidden(v) { document.body.classList.toggle("chrome-hidden", v)
 function reciter() { return $("#reciterSel").value || "Alafasy_128kbps"; }
 // Чтецы: сначала те, у кого Quran.com знает время слов (подсветка слова), потом остальные
 let reciters = [];
-const recHl = id => id in L.QC_RECITATIONS;
+const recHl = id => (id in L.QC_RECITATIONS) || (id in L.HF_RECITATIONS);
 const recGroups = () => [reciters.filter(r => recHl(r.id)), reciters.filter(r => !recHl(r.id))];
 function syncReciterName() {
   const r = reciters.find(x => x.id === reciter());
@@ -1110,6 +1110,18 @@ function playAt(idx) {
 // грузится по одной суре только во время воспроизведения; без сети или у других чтецов просто не подсвечивается
 const segCache = new Map();
 function loadSegs(folder, surah) {
+  const hf = L.HF_RECITATIONS[folder];
+  if (hf) {
+    const k = "hf:" + folder + ":" + surah;
+    if (!segCache.has(k)) {
+      const s3 = String(surah).padStart(3, "0");
+      segCache.set(k, fetch(`${hf.base}${s3}/${s3}.json`)
+        .then(r => r.ok ? r.json() : Promise.reject(new Error(String(r.status))))
+        .then(L.parseHfSegments)
+        .catch(() => { segCache.delete(k); return null; }));
+    }
+    return segCache.get(k);
+  }
   const rid = L.QC_RECITATIONS[folder];
   if (!rid) return Promise.resolve(null);
   const k = rid + ":" + surah;

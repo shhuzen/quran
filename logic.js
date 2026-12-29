@@ -14,8 +14,19 @@ function filterSurahs(surahs, tag, query) {
 // Аудио по аяту из EveryAyah: файл SSSAAA.mp3. Сервер отвечает на Range кодом 206 - это нужно Safari на iPhone.
 // mirror = зеркало quranicaudio.com на случай, если основной сервер не ответил.
 const AUDIO_HOSTS = ["https://everyayah.com/data/", "https://mirrors.quranicaudio.com/everyayah/"];
+const HF_RECITATIONS = {
+  Ayman_Suwaid_Muallim_HF: {
+    base: "https://huggingface.co/datasets/zaibihsn/Quranic-Recitation-Data/resolve/main/Ayman%20Suwaid%20(Muallim)/Verses/",
+    mirror: "https://cdn.mualim.app/ayman-suwaid-muallim/",
+  },
+};
 function audioUrl(reciterId, surah, ayah, mirror) {
   const p = n => String(n).padStart(3, "0");
+  const hf = HF_RECITATIONS[reciterId];
+  if (hf) {
+    const s3 = p(surah), a3 = p(ayah);
+    return mirror ? `${hf.mirror}${s3}${a3}.opus` : `${hf.base}${s3}/${s3}${a3}.opus`;
+  }
   return `${AUDIO_HOSTS[mirror ? 1 : 0]}${reciterId}/${p(surah)}${p(ayah)}.mp3`;
 }
 // Сохранённый чтец из версий до 2.4 (id alquran.cloud) -> папка EveryAyah
@@ -218,6 +229,17 @@ function parseSegments(json) {
   }
   return out;
 }
+// Ответ Hugging Face (zaibihsn/Quranic-Recitation-Data, SSS.json) -> тот же формат { номер аята: [[индекс слова с 0, начало мс, конец мс], ...] }
+function parseHfSegments(json) {
+  const out = {};
+  for (const v of (json && json.verses) || []) {
+    const a = +v.verseId;
+    if (!a) continue;
+    out[a] = (v.words || []).filter(w => w && w.wordIndex > 0 && w.endTime > w.startTime)
+      .map(w => [w.wordIndex - 1, w.startTime, w.endTime]).sort((p, q) => p[1] - q[1]);
+  }
+  return out;
+}
 // Какое слово звучит в момент ms: последнее начавшееся; в паузе между словами - предыдущее, до первого - нет (-1)
 function segWord(segs, ms) {
   let w = -1;
@@ -386,6 +408,6 @@ function buildAudioQueue(ayahs, mode = "ar", withTafsir = false, withSurahTitle 
   }
   return out;
 }
-const QuranLogic = { norm, filterSurahs, audioUrl, reciterId, nextIntroStep, toggleBm, speedVal, snippetHtml, parseRef, plural, fmtTime, searchRows, introBody, quoteRanges, arTokens, wbwPick, QC_RECITATIONS, parseSegments, segWord, FOLDER_COLORS, DEFAULT_FOLDERS, savedRows, newFolder, tafsirParas, tafsirRuns, tafsirOtherSources, tafsirOtherNote, paginateBlocks, filterNames99, ZOOM_MIN, ZOOM_MAX, zoomVal, AUDIO_MODES, ruAudioUrl, ruTokens, buildAudioQueue };
+const QuranLogic = { norm, filterSurahs, audioUrl, reciterId, nextIntroStep, toggleBm, speedVal, snippetHtml, parseRef, plural, fmtTime, searchRows, introBody, quoteRanges, arTokens, wbwPick, QC_RECITATIONS, HF_RECITATIONS, parseSegments, parseHfSegments, segWord, FOLDER_COLORS, DEFAULT_FOLDERS, savedRows, newFolder, tafsirParas, tafsirRuns, tafsirOtherSources, tafsirOtherNote, paginateBlocks, filterNames99, ZOOM_MIN, ZOOM_MAX, zoomVal, AUDIO_MODES, ruAudioUrl, ruTokens, buildAudioQueue };
 if (typeof window !== "undefined") window.QuranLogic = QuranLogic;
 if (typeof module !== "undefined") module.exports = QuranLogic;
